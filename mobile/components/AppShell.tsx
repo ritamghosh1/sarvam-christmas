@@ -1,5 +1,6 @@
 import { useRouter } from 'expo-router';
 import {
+  AudioWaveform,
   BookMarked,
   Home,
   Keyboard,
@@ -229,6 +230,17 @@ export function AppShell({
                 </Text>
               </Pressable>
 
+              <Pressable
+                onPress={() => router.push('/live')}
+                accessibilityLabel="Start live voice chat"
+                className="flex-row items-center justify-center gap-2 py-2.5 rounded-md bg-primary-soft border border-primary/20 active:opacity-90"
+              >
+                <AudioWaveform size={16} color="#004340" strokeWidth={2.2} />
+                <Text className="font-label text-label-md text-on-primary-soft">
+                  Live Voice
+                </Text>
+              </Pressable>
+
               {onNewBookPress && (
                 <Pressable
                   onPress={onNewBookPress}
@@ -341,12 +353,12 @@ export function AppShell({
             </Text>
           </Pressable>
 
-          <View className="items-center -mt-7 px-2">
-            <Animated.View style={pulseStyle}>
+          <View className="flex-row items-end gap-2 -mt-7 px-1">
+            <Animated.View style={pulseStyle} className="items-center gap-0.5">
               <Pressable
                 onPress={handleMic}
-                accessibilityLabel="Start voice turn"
-                className="w-16 h-16 rounded-full bg-terracotta border-4 border-background items-center justify-center active:opacity-90"
+                accessibilityLabel="Start classic push-to-talk turn"
+                className="w-14 h-14 rounded-full bg-terracotta border-4 border-background items-center justify-center active:opacity-90"
                 style={{
                   shadowColor: '#172726',
                   shadowOpacity: 0.18,
@@ -355,9 +367,28 @@ export function AppShell({
                   elevation: 5,
                 }}
               >
-                <Mic size={25} color="#FFFFFF" strokeWidth={2.2} />
+                <Mic size={22} color="#FFFFFF" strokeWidth={2.2} />
               </Pressable>
+              <Text className="font-label text-[9px] text-terracotta">Talk</Text>
             </Animated.View>
+
+            <View className="items-center gap-0.5">
+              <Pressable
+                onPress={() => router.push('/live')}
+                accessibilityLabel="Start live voice chat"
+                className="w-14 h-14 rounded-full bg-primary border-4 border-background items-center justify-center active:opacity-90"
+                style={{
+                  shadowColor: '#172726',
+                  shadowOpacity: 0.18,
+                  shadowRadius: 10,
+                  shadowOffset: { width: 0, height: 4 },
+                  elevation: 5,
+                }}
+              >
+                <AudioWaveform size={22} color="#FFFCF6" strokeWidth={2.2} />
+              </Pressable>
+              <Text className="font-label text-[9px] text-primary">Live</Text>
+            </View>
           </View>
 
           <Pressable

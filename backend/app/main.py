@@ -1,4 +1,5 @@
 import base64
+import ipaddress
 import time
 from contextlib import asynccontextmanager
 from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
@@ -39,6 +40,7 @@ from app.auth import (
 from app.config import get_settings
 from app.db import get_db
 from app.models import Book, BookMemory, DraftVersion, User, UserMemory
+from app.routes.samvaad import router as samvaad_router
 from app.schemas import (
     ActivityLogOut,
     AuthResponse,
@@ -115,6 +117,41 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.include_router(samvaad_router)
+
+
+_PROXY_HEADERS = ("cf-connecting-ip", "x-forwarded-for", "x-real-ip", "forwarded")
+
+
+def _require_dev_direct_access(request: Request, endpoint_name: str) -> None:
+    """Block dev-only / debug endpoints behind public tunnels (cloudflared/proxies)."""
+    current = get_settings()
+    if current.app_env != "development":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"{endpoint_name} is only enabled when APP_ENV=development",
+        )
+    if current.allow_public_dev_endpoints:
+        return
+    if any(request.headers.get(h) for h in _PROXY_HEADERS):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"{endpoint_name} is blocked over public tunnels.",
+        )
+    client_host = request.client.host if request.client else ""
+    if client_host == "testclient":
+        return
+    try:
+        ip = ipaddress.ip_address(client_host)
+        if ip.is_loopback or ip.is_private:
+            return
+    except ValueError:
+        pass
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail=f"{endpoint_name} is restricted to local/LAN access.",
+    )
 
 
 def _cors_headers_for_request(request: Request) -> dict[str, str]:
@@ -209,18 +246,16 @@ async def health() -> dict[str, str]:
 
 
 @app.get("/v1/debug/traces")
-async def debug_traces(limit: int = 50) -> dict[str, object]:
+async def debug_traces(request: Request, limit: int = 50) -> dict[str, object]:
     """Dev-only ring buffer of recent HTTP requests and agent/AI spans."""
-    if get_settings().app_env != "development":
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Development only")
+    _require_dev_direct_access(request, "debug/traces")
     return {"count": len(get_recent_trace_events(limit)), "events": get_recent_trace_events(limit)}
 
 
 @app.post("/v1/debug/client-log")
 async def debug_client_log(request: Request) -> dict[str, str]:
     """Dev-only endpoint so client-side JS errors appear in server terminal & traces."""
-    if get_settings().app_env != "development":
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Development only")
+    _require_dev_direct_access(request, "debug/client-log")
     payload = await request.json()
     level = str(payload.get("level", "error")).upper()
     source = str(payload.get("source", "mobile"))
@@ -255,15 +290,11 @@ def _parse_optional_uuid(raw: str | None) -> UUID | None:
 @app.post("/v1/auth/dev-login", response_model=DevLoginResponse)
 async def dev_login(
     body: DevLoginRequest,
+    request: Request,
     db: AsyncSession = Depends(get_db),
 ):
     """Development-only login returning an HS256 Bearer JWT with `sub = <user_uuid>`."""
-    current_settings = get_settings()
-    if current_settings.app_env != "development":
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="dev-login is only enabled when APP_ENV=development",
-        )
+    _require_dev_direct_access(request, "dev-login")
 
     normalized_email = body.email.strip().lower()
     user = (
