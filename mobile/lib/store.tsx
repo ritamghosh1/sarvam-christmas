@@ -265,9 +265,15 @@ export function MarginStoreProvider({ children }: { children: React.ReactNode })
 
   const applyCountsToBooks = useCallback(
     (rawBooks: Book[], allNotes: BookMemoryNote[]) => {
+      const chapterByBook = new Map<string, number>(
+        rawBooks.map((b) => [b.id, b.currentChapter])
+      );
       const counts = new Map<string, number>();
       for (const n of allNotes) {
-        counts.set(n.bookId, (counts.get(n.bookId) ?? 0) + 1);
+        const maxChapter = chapterByBook.get(n.bookId);
+        if (maxChapter !== undefined && n.chapter <= maxChapter) {
+          counts.set(n.bookId, (counts.get(n.bookId) ?? 0) + 1);
+        }
       }
       return rawBooks.map((b) => ({
         ...b,
@@ -568,11 +574,16 @@ export function MarginStoreProvider({ children }: { children: React.ReactNode })
       const authToken = requireToken();
       const updated = await patchBookApi(authToken, bookId, patch);
       setBooks((prev) => {
-        const count = prev.find((b) => b.id === bookId)?.thoughtCount ?? 0;
-        return prev.map((b) => (b.id === bookId ? mapBook(updated, count) : b));
+        const mapped = mapBook(updated);
+        const count = notes.filter(
+          (n) => n.bookId === bookId && n.chapter <= mapped.currentChapter
+        ).length;
+        return prev.map((b) =>
+          b.id === bookId ? { ...mapped, thoughtCount: count } : b
+        );
       });
     },
-    [requireToken]
+    [requireToken, notes]
   );
 
   const generateDraft = useCallback(
@@ -803,10 +814,21 @@ export function MarginStoreProvider({ children }: { children: React.ReactNode })
       setActiveBookId,
       updateBook,
       notes,
-      getNotesForBook: (bookId: string) =>
-        notes
-          .filter((n) => n.bookId === bookId)
-          .sort((a, b) => b.chapter - a.chapter),
+      getNotesForBook: (bookId: string) => {
+        const targetBook = books.find((b) => b.id === bookId);
+        return notes
+          .filter(
+            (n) =>
+              n.bookId === bookId &&
+              (!targetBook || n.chapter <= targetBook.currentChapter)
+          )
+          .sort((a, b) => {
+            if (b.chapter !== a.chapter) return b.chapter - a.chapter;
+            const ta = a.createdAt ? Date.parse(a.createdAt) || 0 : 0;
+            const tb = b.createdAt ? Date.parse(b.createdAt) || 0 : 0;
+            return tb - ta;
+          });
+      },
       refreshBookNotes,
       toggleNoteInclude: (noteId: string) => {
         const target = notes.find((n) => n.id === noteId);

@@ -266,7 +266,7 @@ export function AppShell({
                 {initial}
               </Text>
             </View>
-            <View className="flex-1">
+            <View className="flex-1 min-w-0">
               <Text
                 className="font-label text-label-md text-ink"
                 numberOfLines={1}
@@ -304,7 +304,7 @@ export function AppShell({
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top', 'bottom']}>
       <View className="flex-1 justify-between">
-        <View className="flex-1">{children}</View>
+        <View className="flex-1 min-w-0">{children}</View>
 
         {/* Elevated 5-Tab Bottom Navigation Bar */}
         <View
@@ -319,7 +319,7 @@ export function AppShell({
         >
           <Pressable
             onPress={() => router.replace('/')}
-            className="flex-1 items-center gap-1 py-1"
+            className="flex-1 min-w-0 items-center gap-1 py-1"
           >
             <Home
               size={20}
@@ -327,6 +327,7 @@ export function AppShell({
               strokeWidth={activeTab === 'home' ? 2.2 : 1.8}
             />
             <Text
+              numberOfLines={1}
               className={`font-label text-[10px] ${
                 activeTab === 'home' ? 'text-primary' : 'text-ink-2'
               }`}
@@ -337,7 +338,7 @@ export function AppShell({
 
           <Pressable
             onPress={() => router.push('/shelf')}
-            className="flex-1 items-center gap-1 py-1"
+            className="flex-1 min-w-0 items-center gap-1 py-1"
           >
             <BookMarked
               size={20}
@@ -345,6 +346,7 @@ export function AppShell({
               strokeWidth={activeTab === 'shelf' ? 2.2 : 1.8}
             />
             <Text
+              numberOfLines={1}
               className={`font-label text-[10px] ${
                 activeTab === 'shelf' ? 'text-primary' : 'text-ink-2'
               }`}
@@ -353,7 +355,7 @@ export function AppShell({
             </Text>
           </Pressable>
 
-          <View className="flex-row items-end gap-2 -mt-7 px-1">
+          <View className="flex-row items-end gap-2 -mt-7 px-1 shrink-0">
             <Animated.View style={pulseStyle} className="items-center gap-0.5">
               <Pressable
                 onPress={handleMic}
@@ -393,7 +395,7 @@ export function AppShell({
 
           <Pressable
             onPress={() => router.push('/tracker')}
-            className="flex-1 items-center gap-1 py-1"
+            className="flex-1 min-w-0 items-center gap-1 py-1"
           >
             <Trophy
               size={20}
@@ -401,6 +403,7 @@ export function AppShell({
               strokeWidth={activeTab === 'tracker' ? 2.2 : 1.8}
             />
             <Text
+              numberOfLines={1}
               className={`font-label text-[10px] ${
                 activeTab === 'tracker' ? 'text-primary' : 'text-ink-2'
               }`}
@@ -411,7 +414,7 @@ export function AppShell({
 
           <Pressable
             onPress={() => router.push('/profile')}
-            className="flex-1 items-center gap-1 py-1"
+            className="flex-1 min-w-0 items-center gap-1 py-1"
           >
             <User
               size={20}
@@ -419,6 +422,7 @@ export function AppShell({
               strokeWidth={activeTab === 'profile' ? 2.2 : 1.8}
             />
             <Text
+              numberOfLines={1}
               className={`font-label text-[10px] ${
                 activeTab === 'profile' ? 'text-primary' : 'text-ink-2'
               }`}

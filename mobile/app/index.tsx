@@ -5,23 +5,24 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
+  ChevronUp,
   Eye,
   EyeOff,
-  Flame,
   Headphones,
   Keyboard,
-  List,
   Mic,
+  PenLine,
   Plus,
   Sparkles,
   Star,
-  Trophy,
   X,
 } from 'lucide-react-native';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -40,16 +41,19 @@ import {
   SwipeableBookCard,
 } from '../components/Motion';
 import { PostCompletionRecModal } from '../components/PostCompletionRecModal';
+import { RecommendationsModal } from '../components/RecommendationsModal';
 import {
   RecommendedBook,
   getGenreLabel,
   getOnboardingRecommendations,
   getPostCompletionRecommendations,
-  recommendedToBookStub,
 } from '../lib/recommendations';
 import { useResponsive } from '../lib/responsive';
 import { useMarginStore } from '../lib/store';
 import { Book, defaultVoiceForLanguage, getLanguageOption } from '../lib/types';
+
+const INITIAL_NOTES_LIMIT = 1;
+const NOTES_PAGE_SIZE = 3;
 
 export default function AgentHomeScreen() {
   const router = useRouter();
@@ -70,7 +74,6 @@ export default function AgentHomeScreen() {
     updateBook,
     submitIntakeTurn,
     profile,
-    tracker,
     preferredGenres,
     getNotesForBook,
   } = useMarginStore();
@@ -97,7 +100,11 @@ export default function AgentHomeScreen() {
   const [finishingBookId, setFinishingBookId] = useState<string | null>(null);
   const [addingRecId, setAddingRecId] = useState<string | null>(null);
   const [addedRecIds, setAddedRecIds] = useState<Record<string, boolean>>({});
+  const [recActionError, setRecActionError] = useState<string | null>(null);
   const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [recommendationsOpen, setRecommendationsOpen] = useState(false);
+  const [modalRecommendations, setModalRecommendations] = useState<RecommendedBook[]>([]);
+  const [visibleNotesLimit, setVisibleNotesLimit] = useState(INITIAL_NOTES_LIMIT);
 
   // Redirect newly registered users into the 3-step onboarding flow
   useEffect(() => {
@@ -176,12 +183,12 @@ export default function AgentHomeScreen() {
   const heroIdx = heroBook
     ? Math.max(0, readingBooks.findIndex((b) => b.id === heroBook.id))
     : 0;
-  const otherReadingBooks = useMemo(
-    () => (heroBook ? readingBooks.filter((b) => b.id !== heroBook.id) : []),
-    [readingBooks, heroBook]
-  );
   const latestFinishedBook = finishedBooks[0] ?? null;
   const existingTitles = useMemo(() => books.map((b) => b.title), [books]);
+
+  useEffect(() => {
+    setVisibleNotesLimit(INITIAL_NOTES_LIMIT);
+  }, [heroBook?.id]);
 
   const homeRecommendations = useMemo(() => {
     if (latestFinishedBook) {
@@ -196,7 +203,8 @@ export default function AgentHomeScreen() {
   }, [latestFinishedBook, preferredGenres, existingTitles]);
 
   const bookNotes = heroBook ? getNotesForBook(heroBook.id) : [];
-  const recentNotes = bookNotes.slice(0, isDesktopWeb ? 4 : 2);
+  const visibleNotes = bookNotes.slice(0, visibleNotesLimit);
+  const remainingNotesCount = Math.max(0, bookNotes.length - visibleNotes.length);
 
   if (!authReady || (isAuthenticated && needsOnboarding)) {
     return (
@@ -467,54 +475,69 @@ export default function AgentHomeScreen() {
     // Mobile-First Auth View
     return (
       <SafeAreaView className="flex-1 bg-background" edges={['top', 'bottom']}>
-        <ScrollView
+        <KeyboardAvoidingView
           className="flex-1"
-          contentContainerClassName="flex-grow justify-center px-gutter-lg py-gutter-xl gap-gutter-lg"
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
+          behavior={
+            Platform.OS === 'ios'
+              ? 'padding'
+              : Platform.OS === 'android'
+              ? 'height'
+              : undefined
+          }
         >
-          <View className="gap-gutter-md">
-            <View className="flex-row items-center gap-gutter-sm">
-              <View className="w-11 h-11 rounded-full border border-ink bg-surface items-center justify-center">
-                <Text className="font-title-italic text-headline-sm text-ink">
-                  T
-                </Text>
+          <ScrollView
+            className="flex-1"
+            contentContainerClassName="flex-grow justify-center px-gutter-lg py-gutter-xl gap-gutter-lg"
+            keyboardShouldPersistTaps="handled"
+            automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
+            showsVerticalScrollIndicator={false}
+          >
+            <View className="gap-gutter-md">
+              <View className="flex-row items-center gap-gutter-sm">
+                <View className="w-11 h-11 rounded-full border border-ink bg-surface items-center justify-center">
+                  <Text className="font-title-italic text-headline-sm text-ink">
+                    T
+                  </Text>
+                </View>
+                <View className="flex-1 min-w-0">
+                  <Text className="font-headline text-headline-md text-ink">
+                    Theia
+                  </Text>
+                  <Text className="font-mono text-[10px] tracking-[1px] text-muted uppercase">
+                    Reading Companion
+                  </Text>
+                </View>
               </View>
-              <View>
-                <Text className="font-headline text-headline-md text-ink">
-                  Theia
-                </Text>
-                <Text className="font-mono text-[10px] tracking-[1px] text-muted uppercase">
-                  Reading Companion
-                </Text>
-              </View>
+
+              <View
+                style={{
+                  width: 40,
+                  height: 2,
+                  backgroundColor: '#DEAD55',
+                  borderRadius: 999,
+                }}
+              />
+              <Text className="font-headline text-display-lg-mobile text-ink leading-[34px]">
+                Remember every chapter in your own voice.
+              </Text>
+              <Text className="font-body text-body-md text-ink-2">
+                Capture thoughts in English, Bengali, Hindi, or any Indian language—with spoiler-free recaps and grounded reviews.
+              </Text>
             </View>
 
-            <View
-              style={{
-                width: 40,
-                height: 2,
-                backgroundColor: '#DEAD55',
-                borderRadius: 999,
-              }}
-            />
-            <Text className="font-headline text-display-lg-mobile text-ink leading-[34px]">
-              Remember every chapter in your own voice.
-            </Text>
-            <Text className="font-body text-body-md text-ink-2">
-              Capture thoughts in English, Bengali, Hindi, or any Indian language—with spoiler-free recaps and grounded reviews.
-            </Text>
-          </View>
+            {authCard}
 
-          {authCard}
-
-          <View className="flex-row items-center justify-center gap-1.5">
-            <Sparkles size={13} color="#B84E1E" />
-            <Text className="font-body text-body-sm text-muted">
-              Personalized language, genres &amp; picks right after sign-up
-            </Text>
-          </View>
-        </ScrollView>
+            <View className="flex-row flex-wrap items-center justify-center gap-1.5">
+              <Sparkles size={13} color="#B84E1E" />
+              <Text
+                className="font-body text-body-sm text-muted text-center"
+                style={{ flexShrink: 1 }}
+              >
+                Personalized language, genres &amp; picks right after sign-up
+              </Text>
+            </View>
+          </ScrollView>
+        </KeyboardAvoidingView>
       </SafeAreaView>
     );
   }
@@ -568,9 +591,21 @@ export default function AgentHomeScreen() {
     }
   };
 
+  const openRecommendationsModal = () => {
+    setRecActionError(null);
+    setModalRecommendations(homeRecommendations);
+    setRecommendationsOpen(true);
+  };
+
+  const closeRecommendationsModal = () => {
+    setRecActionError(null);
+    setRecommendationsOpen(false);
+  };
+
   const handleStartRecommendedBook = async (rec: RecommendedBook) => {
     if (addingRecId || addedRecIds[rec.id]) return;
     setAddingRecId(rec.id);
+    setRecActionError(null);
     try {
       await submitIntakeTurn({
         text: `Start a new book: "${rec.title}" by ${rec.author}, starting at chapter 1.`,
@@ -578,16 +613,21 @@ export default function AgentHomeScreen() {
         speakReply: false,
       });
       setAddedRecIds((prev) => ({ ...prev, [rec.id]: true }));
+    } catch (err) {
+      setRecActionError(
+        err instanceof Error ? err.message : 'Could not add book'
+      );
     } finally {
       setAddingRecId(null);
     }
   };
 
   const activeLang = getLanguageOption(profile?.preferredLanguage);
-  const greetingName = profile?.displayName?.trim().split(' ')[0];
-  const streakCount = tracker?.currentStreak ?? profile?.currentStreak ?? 0;
-  const goalMins = tracker?.dailyGoalMinutes ?? profile?.dailyGoalMinutes ?? 15;
-  const totalPts = tracker?.totalPoints ?? profile?.totalPoints ?? 0;
+  const recommendationsBasis = latestFinishedBook
+    ? `Because you finished ${latestFinishedBook.shortTitle ?? latestFinishedBook.title}`
+    : preferredGenres.length > 0
+    ? `Matched to ${preferredGenres.slice(0, 2).map(getGenreLabel).join(' · ')}`
+    : 'Curated picks tailored to your reading taste';
 
   const handleSwipePrev = () => {
     if (readingBooks.length > 1 && heroIdx > 0) {
@@ -600,216 +640,94 @@ export default function AgentHomeScreen() {
     }
   };
 
-  const recommendationsSection = (
-    <View className="gap-gutter-md">
-      <View className="flex-row items-center justify-between gap-2 flex-wrap">
-        <View className="gap-0.5 flex-1">
-          <View className="flex-row items-center gap-1.5">
-            <Sparkles size={14} color="#B84E1E" />
-            <Text className="font-mono-bold text-[11px] tracking-[0.8px] text-ink uppercase">
-              Recommended for You
-            </Text>
-          </View>
-          <Text className="font-body text-body-sm text-ink-2">
-            {latestFinishedBook
-              ? `Because you finished ${latestFinishedBook.shortTitle ?? latestFinishedBook.title}`
-              : preferredGenres.length > 0
-              ? `Matched to ${preferredGenres.slice(0, 2).map(getGenreLabel).join(' · ')}`
-              : 'Preview UI · tailored picks after genres or finished books'}
-          </Text>
-        </View>
-        <View className="px-2 py-0.5 rounded-full bg-terracotta-soft border border-terracotta/25">
-          <Text className="font-mono-bold text-[9px] text-on-terracotta-soft uppercase">
-            Preview
-          </Text>
-        </View>
-      </View>
-
-      <View className="gap-2.5">
-        {homeRecommendations.map((rec) => {
-          const isAdded = Boolean(addedRecIds[rec.id]);
-          const isAdding = addingRecId === rec.id;
-          return (
-            <View
-              key={rec.id}
-              className="bg-surface border border-line rounded-lg p-3 flex-row gap-3 items-start"
-            >
-              <BookCover
-                book={recommendedToBookStub(rec)}
-                width={46}
-                height={66}
-              />
-              <View className="flex-1 gap-1">
-                <View className="flex-row items-center justify-between gap-2">
-                  <Text
-                    className="font-headline text-title-md text-ink flex-1"
-                    numberOfLines={1}
-                  >
-                    {rec.title}
-                  </Text>
-                  <View className="px-2 py-0.5 rounded-full bg-surface-2 border border-line">
-                    <Text className="font-mono text-[9px] text-muted uppercase">
-                      {rec.matchTag}
-                    </Text>
-                  </View>
-                </View>
-                <Text
-                  className="font-body text-[12px] text-ink-2"
-                  numberOfLines={1}
-                >
-                  {rec.author}
-                </Text>
-                <Text
-                  className="font-body text-[11px] leading-[16px] text-muted"
-                  numberOfLines={2}
-                >
-                  {rec.reason}
-                </Text>
-                <View className="pt-1">
-                  <Pressable
-                    onPress={() => void handleStartRecommendedBook(rec)}
-                    disabled={isAdded || isAdding}
-                    className={`self-start flex-row items-center gap-1 px-2.5 py-1 rounded-md border ${
-                      isAdded
-                        ? 'bg-success-soft border-success/30'
-                        : 'bg-background border-line active:bg-primary-soft'
-                    }`}
-                  >
-                    {isAdding ? (
-                      <ActivityIndicator size="small" color="#005552" />
-                    ) : isAdded ? (
-                      <>
-                        <Check size={11} color="#1B5E37" strokeWidth={2.6} />
-                        <Text className="font-label text-[11px] text-on-success-soft">
-                          Added
-                        </Text>
-                      </>
-                    ) : (
-                      <>
-                        <Plus size={11} color="#005552" strokeWidth={2.4} />
-                        <Text className="font-label text-[11px] text-primary">
-                          Start Reading
-                        </Text>
-                      </>
-                    )}
-                  </Pressable>
-                </View>
-              </View>
-            </View>
-          );
-        })}
-      </View>
-    </View>
-  );
-
-  const recentThoughtsSection =
-    recentNotes.length > 0 && heroBook ? (
-      <StaggeredEntrance delay={90} className="gap-gutter-sm">
-        <View className="flex-row items-center justify-between">
-          <Text className="font-mono-bold text-[11px] tracking-[0.8px] text-muted uppercase">
-            Recent Thoughts · {heroBook.shortTitle ?? heroBook.title}
-          </Text>
-          <Pressable onPress={() => router.push(`/stage/${heroBook.id}`)}>
-            <Text className="font-label text-label-sm text-primary">
-              Stage Review →
-            </Text>
-          </Pressable>
-        </View>
-
-        {recentNotes.map((note, idx) => (
-          <EditorialPress
-            key={note.id}
-            onPress={() => router.push(`/stage/${heroBook.id}`)}
-            className="bg-surface border border-line rounded-lg p-gutter-md gap-1.5"
-          >
-            <View className="flex-row items-center justify-between">
-              <View className="flex-row items-center gap-gutter-sm">
-                <Text className="font-title-italic text-label-lg text-primary">
-                  {`0${idx + 1}`}
-                </Text>
-                <MonoBadge label={`CH. ${note.chapter}`} />
-                {note.tags[0] && (
-                  <MonoBadge label={note.tags[0]} tone="surface" />
-                )}
-              </View>
-              <Text className="font-mono text-[10px] text-muted">
-                {note.timestampLabel}
-              </Text>
-            </View>
-            <Text className="font-body text-body-sm text-ink" numberOfLines={3}>
-              {note.cleanedNote}
-            </Text>
-          </EditorialPress>
-        ))}
-      </StaggeredEntrance>
-    ) : null;
-
-  const completedBooksSection =
-    finishedBooks.length > 0 ? (
-      <StaggeredEntrance delay={140} className="gap-gutter-sm">
-        <View className="flex-row items-center justify-between">
-          <View className="flex-row items-center gap-1.5">
-            <CheckCircle2 size={14} color="#217B44" />
-            <Text className="font-mono-bold text-[11px] tracking-[0.8px] text-ink uppercase">
-              Completed Books ({finishedBooks.length})
-            </Text>
-          </View>
-          <Pressable onPress={() => router.push('/shelf')}>
-            <Text className="font-label text-label-sm text-primary">
-              Full Shelf →
-            </Text>
-          </Pressable>
-        </View>
-
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerClassName="gap-2.5"
+  const recentThoughtsSection = heroBook ? (
+    <StaggeredEntrance delay={90} className="gap-gutter-sm">
+      <View className="flex-row items-center justify-between gap-2">
+        <Text
+          className="font-mono-bold text-[11px] tracking-[0.8px] text-muted uppercase flex-1 min-w-0"
+          numberOfLines={1}
         >
-          {finishedBooks.map((b) => (
+          Recent Thoughts · {heroBook.shortTitle ?? heroBook.title}
+        </Text>
+        <Pressable
+          onPress={() => router.push(`/stage/${heroBook.id}`)}
+          className="shrink-0"
+        >
+          <Text className="font-label text-label-sm text-primary">
+            Stage Review →
+          </Text>
+        </Pressable>
+      </View>
+
+      {bookNotes.length === 0 ? (
+        <View className="bg-surface border border-line rounded-lg px-gutter-md py-3">
+          <Text
+            className="font-body text-body-sm text-muted"
+            numberOfLines={1}
+          >
+            No thoughts for Ch. {heroBook.currentChapter} yet — tap Write or the mic to log one.
+          </Text>
+        </View>
+      ) : (
+        <View className="gap-gutter-sm">
+          {visibleNotes.map((note, idx) => (
             <EditorialPress
-              key={b.id}
-              onPress={() => {
-                setActiveBookId(b.id);
-                router.push(`/draft/${b.id}`);
-              }}
-              className="bg-surface border border-line rounded-xl p-3 gap-2 w-[156px]"
+              key={note.id}
+              onPress={() => router.push(`/stage/${heroBook.id}`)}
+              className="bg-surface border border-line rounded-lg p-gutter-md gap-1.5"
             >
-              <View className="flex-row gap-2.5 items-start">
-                <BookCover book={b} width={44} height={64} />
-                <View className="flex-1 gap-1">
-                  {b.rating ? (
-                    <View className="flex-row items-center gap-0.5">
-                      <Star size={11} color="#DEAD55" fill="#DEAD55" />
-                      <Text className="font-mono-bold text-[10px] text-ink">
-                        {b.rating}/5
-                      </Text>
-                    </View>
-                  ) : (
-                    <Text className="font-mono text-[9px] text-muted uppercase">
-                      Unrated
-                    </Text>
-                  )}
-                  {b.posted && (
-                    <View className="self-start px-1.5 py-0.5 rounded-full bg-success-soft">
-                      <Text className="font-mono-bold text-[8px] text-on-success-soft uppercase">
-                        Posted
-                      </Text>
-                    </View>
+              <View className="flex-row items-center justify-between gap-2">
+                <View className="flex-1 min-w-0 flex-row items-center gap-gutter-sm flex-wrap">
+                  <Text className="font-title-italic text-label-lg text-primary">
+                    {String(idx + 1).padStart(2, '0')}
+                  </Text>
+                  <MonoBadge label={`CH. ${note.chapter}`} />
+                  {note.tags[0] && (
+                    <MonoBadge label={note.tags[0]} tone="surface" />
                   )}
                 </View>
+                <Text className="font-mono text-[10px] text-muted shrink-0">
+                  {note.timestampLabel}
+                </Text>
               </View>
-              <Text className="font-headline text-[13px] text-ink" numberOfLines={2}>
-                {b.title}
-              </Text>
-              <Text className="font-label text-[11px] text-primary">
-                Draft / Rate →
+              <Text className="font-body text-body-sm text-ink" numberOfLines={3}>
+                {note.cleanedNote}
               </Text>
             </EditorialPress>
           ))}
-        </ScrollView>
-      </StaggeredEntrance>
-    ) : null;
+
+          {remainingNotesCount > 0 ? (
+            <Pressable
+              onPress={() =>
+                setVisibleNotesLimit((prev) => prev + NOTES_PAGE_SIZE)
+              }
+              accessibilityLabel="Load more notes"
+              className="self-center flex-row items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-surface border border-line active:bg-surface-2"
+            >
+              <ChevronDown size={14} color="#005552" strokeWidth={2.2} />
+              <Text className="font-label text-label-sm text-primary">
+                More ({remainingNotesCount})
+              </Text>
+            </Pressable>
+          ) : (
+            visibleNotesLimit > INITIAL_NOTES_LIMIT &&
+            bookNotes.length > INITIAL_NOTES_LIMIT && (
+              <Pressable
+                onPress={() => setVisibleNotesLimit(INITIAL_NOTES_LIMIT)}
+                accessibilityLabel="Show fewer notes"
+                className="self-center flex-row items-center gap-1 px-3 py-1 rounded-full bg-surface border border-line active:bg-surface-2"
+              >
+                <ChevronUp size={13} color="#67635C" strokeWidth={2.2} />
+                <Text className="font-label text-[11px] text-ink-2">
+                  Show less
+                </Text>
+              </Pressable>
+            )
+          )}
+        </View>
+      )}
+    </StaggeredEntrance>
+  ) : null;
 
   return (
     <AppShell
@@ -824,8 +742,8 @@ export default function AgentHomeScreen() {
         className="flex-1"
         contentContainerClassName={
           isDesktopWeb
-            ? 'px-8 py-8 gap-7'
-            : 'px-gutter-lg pt-gutter-sm pb-gutter-xl gap-gutter-lg'
+            ? 'px-8 py-8 gap-6'
+            : 'px-gutter-lg pt-gutter-sm pb-gutter-xl gap-gutter-md'
         }
         showsVerticalScrollIndicator={false}
         refreshControl={
@@ -836,75 +754,75 @@ export default function AgentHomeScreen() {
           />
         }
       >
-        {/* Mobile-only compact brand header (Desktop uses AppShell sidebar) */}
-        {!isDesktopWeb && (
-          <View className="flex-row items-center justify-between pt-1">
-            <View className="flex-row items-center gap-gutter-sm">
-              <View className="w-9 h-9 rounded-full border border-ink bg-surface items-center justify-center">
-                <Text className="font-title-italic text-title-md text-ink">
-                  T
-                </Text>
-              </View>
-              <View>
-                <Text className="font-headline text-headline-sm text-ink leading-[20px]">
-                  Theia
-                </Text>
-                <Text className="font-mono text-[10px] text-muted">
-                  {activeLang.native} · {activeLang.short}
-                </Text>
-              </View>
-            </View>
-
-            <Pressable
-              onPress={() => {
-                setCreateBookError(null);
-                setNewBookOpen(true);
-              }}
-              accessibilityLabel="Create new book"
-              className="flex-row items-center gap-1 px-gutter-md py-2 rounded-full bg-primary active:opacity-90"
-            >
-              <Plus size={15} color="#FFFCF6" strokeWidth={2.5} />
-              <Text className="font-label text-label-md text-on-primary">
-                New Book
-              </Text>
-            </Pressable>
-          </View>
-        )}
-
-        {/* Editorial Greeting Header */}
+        {/* Shared Compact Header Bar (Mobile & Desktop Web) */}
         <View
-          className={
-            isDesktopWeb
-              ? 'flex-row items-end justify-between gap-4 pb-2 border-b border-line'
-              : 'gap-1'
-          }
+          className={`flex-row items-center justify-between gap-2 ${
+            isDesktopWeb ? 'pb-3 border-b border-line' : 'pt-1'
+          }`}
         >
-          <View className="gap-1 flex-1">
-            <Text
-              className={`font-headline text-ink ${
-                isDesktopWeb
-                  ? 'text-display-lg leading-[42px]'
-                  : 'text-display-lg-mobile leading-[34px]'
-              }`}
-            >
-              {greetingName
-                ? `Welcome back, ${greetingName}.`
-                : 'Your reading desk.'}
-            </Text>
-            <Text className="font-body text-body-md text-ink-2">
-              Tap a book to log a thought, finish a book to see what to read next, or talk to Theia.
-            </Text>
-          </View>
-
-          {isDesktopWeb && (
-            <View className="flex-row items-center gap-2">
-              <View className="px-3.5 py-2 rounded-full bg-surface border border-line">
-                <Text className="font-mono-bold text-[11px] text-ink">
+          {isDesktopWeb ? (
+            <View className="flex-row items-center gap-2.5 flex-1 min-w-0">
+              <Text className="font-headline text-headline-md text-ink">
+                Reading Desk
+              </Text>
+              <View className="px-2.5 py-1 rounded-full bg-surface border border-line">
+                <Text className="font-mono text-[10px] text-muted">
                   {readingBooks.length} reading · {finishedBooks.length} finished
                 </Text>
               </View>
             </View>
+          ) : (
+            <View className="flex-row items-center gap-gutter-sm flex-1 min-w-0">
+              <View className="w-9 h-9 rounded-full border border-ink bg-surface items-center justify-center shrink-0">
+                <Text className="font-title-italic text-title-md text-ink">
+                  T
+                </Text>
+              </View>
+              <View className="min-w-0 flex-1">
+                <Text
+                  className="font-headline text-headline-sm text-ink leading-[20px]"
+                  numberOfLines={1}
+                >
+                  Theia
+                </Text>
+                <Text
+                  className="font-mono text-[10px] text-muted"
+                  numberOfLines={1}
+                >
+                  {activeLang.native} · {activeLang.short}
+                </Text>
+              </View>
+            </View>
           )}
+
+          <View className="flex-row items-center gap-1.5 shrink-0">
+            <Pressable
+              onPress={openRecommendationsModal}
+              accessibilityLabel="Open book recommendations"
+              className="flex-row items-center gap-1 px-2.5 py-2 rounded-full bg-terracotta-soft border border-terracotta/25 active:opacity-90 shrink-0"
+            >
+              <Sparkles size={13} color="#B84E1E" />
+              <Text className="font-label text-label-sm text-on-terracotta-soft">
+                Picks
+              </Text>
+            </Pressable>
+
+            {!isDesktopWeb && (
+              <Pressable
+                onPress={() => {
+                  setCreateBookError(null);
+                  setNewBookOpen(true);
+                }}
+                accessibilityLabel="Create new book"
+                className="flex-row items-center gap-1 px-2.5 py-2 rounded-full bg-primary active:opacity-90 shrink-0"
+              >
+                <Plus size={14} color="#FFFCF6" strokeWidth={2.5} />
+                <Text className="font-label text-label-sm text-on-primary">
+                  New Book
+                </Text>
+              </Pressable>
+            )}
+          </View>
         </View>
 
         {error && (
@@ -917,34 +835,6 @@ export default function AgentHomeScreen() {
             </Text>
           </Pressable>
         )}
-
-        {/* Reading Streak & Goal Strip (opens Tracker & Leaderboard) */}
-        <StaggeredEntrance delay={0}>
-          <EditorialPress
-            onPress={() => router.push('/tracker')}
-            className="bg-surface border border-line rounded-xl px-4 py-3 flex-row items-center justify-between gap-2"
-          >
-            <View className="flex-row items-center gap-2.5 flex-1">
-              <View className="w-8 h-8 rounded-full bg-terracotta-soft items-center justify-center">
-                <Flame size={15} color="#B84E1E" />
-              </View>
-              <View className="flex-1">
-                <Text className="font-label text-label-md text-ink" numberOfLines={1}>
-                  {streakCount} day streak · Goal: {goalMins}m/day
-                </Text>
-                <Text className="font-mono text-[10px] text-muted">
-                  {totalPts} pts earned · View ranks &amp; daily goals
-                </Text>
-              </View>
-            </View>
-            <View className="flex-row items-center gap-1 px-2.5 py-1 rounded-full bg-primary-soft">
-              <Trophy size={12} color="#004340" />
-              <Text className="font-label text-[11px] text-on-primary-soft">
-                Ranks
-              </Text>
-            </View>
-          </EditorialPress>
-        </StaggeredEntrance>
 
         {/* Focused Last Read Book Hero (Dropdown on Web/Mobile + Swipe on Mobile) */}
         <StaggeredEntrance delay={40} className="gap-gutter-md">
@@ -959,11 +849,13 @@ export default function AgentHomeScreen() {
             {readingBooks.length > 0 && heroBook && (
               <EditorialPress
                 onPress={() => setSwitcherOpen(true)}
+                style={{ maxWidth: '100%', flexShrink: 1 }}
                 className="flex-row items-center gap-1.5 px-3 py-1.5 rounded-full bg-primary-soft border border-primary/25"
                 accessibilityLabel="Switch active reading book"
               >
                 <Text
                   className="font-label text-label-sm text-on-primary-soft"
+                  style={{ flexShrink: 1 }}
                   numberOfLines={1}
                 >
                   {(heroBook.shortTitle ?? heroBook.title).slice(0, 20)} · Ch.{' '}
@@ -998,14 +890,14 @@ export default function AgentHomeScreen() {
                     className="flex-row items-center gap-gutter-md"
                   >
                     <BookCover book={heroBook} width={68} height={96} />
-                    <View className="flex-1 gap-1.5">
+                    <View className="flex-1 min-w-0 gap-1.5">
                       <View className="flex-row items-center justify-between gap-2">
-                        <View className="flex-row items-center gap-1.5 flex-wrap">
+                        <View className="flex-1 min-w-0 flex-row items-center gap-1.5 flex-wrap">
                           <MonoBadge label={`CH. ${heroBook.currentChapter}`} />
                           <View className="flex-row items-center gap-1 px-2 py-0.5 rounded-full bg-primary-soft">
                             <View className="w-1.5 h-1.5 rounded-full bg-primary" />
                             <Text className="font-mono-bold text-[9px] text-on-primary-soft uppercase">
-                              Active
+                              {heroBook.status === 'finished' ? 'Finished' : 'Active'}
                             </Text>
                           </View>
                           {heroBook.rating ? (
@@ -1022,6 +914,7 @@ export default function AgentHomeScreen() {
 
                       <Text
                         className="font-headline text-headline-sm text-ink leading-[24px]"
+                        style={{ flexShrink: 1 }}
                         numberOfLines={2}
                       >
                         {heroBook.title}
@@ -1029,6 +922,7 @@ export default function AgentHomeScreen() {
 
                       <Text
                         className="font-body text-body-sm text-ink-2"
+                        style={{ flexShrink: 1 }}
                         numberOfLines={1}
                       >
                         {heroBook.author || 'Author pending'}
@@ -1041,12 +935,12 @@ export default function AgentHomeScreen() {
                     </View>
                   </Pressable>
 
-                  {/* Quick Actions */}
-                  <View className="flex-row items-center gap-1.5 pt-gutter-sm border-t border-line">
+                  {/* Quick Actions (wrap-safe at 393px) */}
+                  <View className="flex-row flex-wrap items-center gap-1.5 pt-gutter-sm border-t border-line">
                     <EditorialPress
                       onPress={() => openBookToCapture(heroBook, 'text')}
-                      style={{ flex: 1 }}
-                      className="flex-row items-center justify-center gap-1.5 py-2 rounded-lg bg-primary-soft"
+                      style={{ flexGrow: 1, minWidth: 78 }}
+                      className="flex-row items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg bg-primary-soft"
                     >
                       <Keyboard size={13} color="#004340" strokeWidth={2} />
                       <Text className="font-label text-label-sm text-on-primary-soft">
@@ -1059,7 +953,7 @@ export default function AgentHomeScreen() {
                         setActiveBookId(heroBook.id);
                         router.push('/recap-sheet');
                       }}
-                      className="flex-row items-center justify-center gap-1 px-2.5 py-2 rounded-lg bg-terracotta-soft"
+                      className="flex-row items-center justify-center gap-1 px-2.5 py-2 rounded-lg bg-terracotta-soft shrink-0"
                     >
                       <Headphones size={13} color="#B84E1E" strokeWidth={2} />
                       <Text className="font-label text-label-sm text-on-terracotta-soft">
@@ -1072,58 +966,69 @@ export default function AgentHomeScreen() {
                         setActiveBookId(heroBook.id);
                         router.push(`/stage/${heroBook.id}`);
                       }}
-                      className="flex-row items-center justify-center gap-1 px-2.5 py-2 rounded-lg bg-surface-2 border border-line"
+                      accessibilityLabel="Open review and post creation flow"
+                      className="flex-row items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-primary shrink-0"
                     >
-                      <List size={13} color="#67635C" strokeWidth={2} />
-                      <Text className="font-label text-label-sm text-ink">
-                        {heroBook.thoughtCount}
+                      <PenLine size={13} color="#FFFCF6" strokeWidth={2} />
+                      <Text className="font-label text-label-sm text-on-primary">
+                        Create Review
                       </Text>
                     </EditorialPress>
 
-                    <EditorialPress
-                      onPress={() => void handleMarkFinished(heroBook)}
-                      disabled={finishingBookId === heroBook.id}
-                      accessibilityLabel={`Mark ${heroBook.title} finished`}
-                      className="flex-row items-center justify-center gap-1 px-2.5 py-2 rounded-lg bg-background border border-secondary/70"
-                    >
-                      {finishingBookId === heroBook.id ? (
-                        <ActivityIndicator size="small" color="#172726" />
-                      ) : (
-                        <>
-                          <CheckCircle2 size={13} color="#172726" strokeWidth={2} />
-                          <Text className="font-label text-[11px] text-ink">
-                            Finish
-                          </Text>
-                        </>
-                      )}
-                    </EditorialPress>
+                    {heroBook.status === 'finished' ? (
+                      <EditorialPress
+                        onPress={() => {
+                          setActiveBookId(heroBook.id);
+                          router.push(`/draft/${heroBook.id}`);
+                        }}
+                        accessibilityLabel={`View draft for ${heroBook.title}`}
+                        className="flex-row items-center justify-center gap-1 px-2.5 py-2 rounded-lg bg-surface-2 border border-line shrink-0"
+                      >
+                        <BookOpen size={13} color="#172726" strokeWidth={2} />
+                        <Text className="font-label text-[11px] text-ink">
+                          View Draft
+                        </Text>
+                      </EditorialPress>
+                    ) : (
+                      <EditorialPress
+                        onPress={() => void handleMarkFinished(heroBook)}
+                        disabled={finishingBookId === heroBook.id}
+                        accessibilityLabel={`Mark ${heroBook.title} finished`}
+                        className="flex-row items-center justify-center gap-1 px-2.5 py-2 rounded-lg bg-background border border-secondary/70 shrink-0"
+                      >
+                        {finishingBookId === heroBook.id ? (
+                          <ActivityIndicator size="small" color="#172726" />
+                        ) : (
+                          <>
+                            <CheckCircle2 size={13} color="#172726" strokeWidth={2} />
+                            <Text className="font-label text-[11px] text-ink">
+                              Finish
+                            </Text>
+                          </>
+                        )}
+                      </EditorialPress>
+                    )}
                   </View>
                 </View>
               </SwipeableBookCard>
 
-              {/* Pagination dots & hint when multiple active books exist */}
+              {/* Subtle pagination dots when multiple active books exist */}
               {readingBooks.length > 1 && (
-                <View className="flex-row items-center justify-between px-1">
-                  <Text className="font-mono text-[10px] text-muted">
-                    {isDesktopWeb
-                      ? 'Use dropdown above or shelf below to switch'
-                      : 'Swipe card or tap dropdown to switch'}
-                  </Text>
-                  <View className="flex-row items-center gap-1.5">
-                    {readingBooks.map((b, i) => (
-                      <Pressable
-                        key={b.id}
-                        hitSlop={6}
-                        onPress={() => setActiveBookId(b.id)}
-                        style={{
-                          width: i === heroIdx ? 16 : 6,
-                          height: 6,
-                          borderRadius: 999,
-                          backgroundColor: i === heroIdx ? '#005552' : '#DFD9D0',
-                        }}
-                      />
-                    ))}
-                  </View>
+                <View className="flex-row items-center justify-center gap-1.5 pt-0.5">
+                  {readingBooks.map((b, i) => (
+                    <Pressable
+                      key={b.id}
+                      hitSlop={6}
+                      onPress={() => setActiveBookId(b.id)}
+                      accessibilityLabel={`Select ${b.title}`}
+                      style={{
+                        width: i === heroIdx ? 16 : 6,
+                        height: 6,
+                        borderRadius: 999,
+                        backgroundColor: i === heroIdx ? '#005552' : '#DFD9D0',
+                      }}
+                    />
+                  ))}
                 </View>
               )}
             </View>
@@ -1137,10 +1042,10 @@ export default function AgentHomeScreen() {
                   No books on your desk yet
                 </Text>
                 <Text className="font-body text-body-sm text-ink-2 text-center">
-                  Pick a recommendation below, add a book manually, or talk to Theia.
+                  Open tailored picks, add a book manually, or talk to Theia.
                 </Text>
               </View>
-              <View className="flex-row gap-gutter-sm">
+              <View className="flex-row flex-wrap items-center justify-center gap-gutter-sm">
                 <EditorialPress
                   onPress={() => setNewBookOpen(true)}
                   className="px-gutter-md py-2.5 rounded-full bg-primary"
@@ -1157,72 +1062,23 @@ export default function AgentHomeScreen() {
                     Talk to Theia
                   </Text>
                 </EditorialPress>
+                <EditorialPress
+                  onPress={openRecommendationsModal}
+                  accessibilityLabel="Open book recommendations"
+                  className="flex-row items-center gap-1.5 px-gutter-md py-2.5 rounded-full bg-surface-2 border border-line"
+                >
+                  <Sparkles size={13} color="#B84E1E" />
+                  <Text className="font-label text-label-md text-ink">
+                    Picks
+                  </Text>
+                </EditorialPress>
               </View>
             </View>
           )}
         </StaggeredEntrance>
 
-        {/* Recent Thoughts + Reading Shelf (other active books) */}
-        {isDesktopWeb ? (
-          <View className="flex-row gap-6 items-start">
-            {recentThoughtsSection && (
-              <View style={{ flex: 1 }}>{recentThoughtsSection}</View>
-            )}
-            <View style={{ flex: recentThoughtsSection ? 1.05 : 1 }}>
-              {recommendationsSection}
-            </View>
-          </View>
-        ) : (
-          <>
-            {recentThoughtsSection}
-            {recommendationsSection}
-          </>
-        )}
-
-        {/* Other Active / Starting Books Rail */}
-        {otherReadingBooks.length > 0 && (
-          <StaggeredEntrance delay={120} className="gap-gutter-sm">
-            <View className="flex-row items-center justify-between">
-              <Text className="font-mono-bold text-[11px] tracking-[0.8px] text-ink uppercase">
-                Other Active Books ({otherReadingBooks.length})
-              </Text>
-              <Pressable onPress={() => router.push('/shelf')}>
-                <Text className="font-label text-label-sm text-primary">
-                  View all →
-                </Text>
-              </Pressable>
-            </View>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerClassName="gap-2.5"
-            >
-              {otherReadingBooks.map((b) => (
-                <EditorialPress
-                  key={b.id}
-                  onPress={() => setActiveBookId(b.id)}
-                  className="bg-surface border border-line rounded-xl p-3 flex-row items-center gap-2.5 w-[220px]"
-                >
-                  <BookCover book={b} width={40} height={58} />
-                  <View className="flex-1 gap-0.5">
-                    <Text className="font-headline text-[13px] text-ink" numberOfLines={1}>
-                      {b.title}
-                    </Text>
-                    <Text className="font-mono text-[10px] text-muted">
-                      Ch. {b.currentChapter} · {b.thoughtCount} notes
-                    </Text>
-                    <Text className="font-label text-[11px] text-primary">
-                      Set active →
-                    </Text>
-                  </View>
-                </EditorialPress>
-              ))}
-            </ScrollView>
-          </StaggeredEntrance>
-        )}
-
-        {/* Completed Books Strip */}
-        {completedBooksSection}
+        {/* Recent Thoughts (initially 1 note, paginated on demand via 'More') */}
+        {recentThoughtsSection}
       </ScrollView>
 
       {/* Create New Book Modal (Centered dialog on Desktop Web, bottom sheet on Mobile) */}
@@ -1232,97 +1088,119 @@ export default function AgentHomeScreen() {
         animationType={isDesktopWeb ? 'fade' : 'slide'}
         onRequestClose={() => setNewBookOpen(false)}
       >
-        <View
-          className={`flex-1 bg-ink/40 ${
-            isDesktopWeb ? 'items-center justify-center p-6' : 'justify-end'
-          }`}
+        <KeyboardAvoidingView
+          behavior={
+            Platform.OS === 'ios'
+              ? 'padding'
+              : Platform.OS === 'android'
+              ? 'height'
+              : undefined
+          }
+          className="flex-1"
         >
-          <Pressable
-            className="absolute inset-0"
-            onPress={() => setNewBookOpen(false)}
-          />
           <View
-            className={`bg-background border border-line px-gutter-lg pt-gutter-lg pb-gutter-xl gap-gutter-md w-full ${
-              isDesktopWeb ? 'rounded-xl' : 'rounded-t-2xl border-t'
+            className={`flex-1 bg-ink/40 ${
+              isDesktopWeb ? 'items-center justify-center p-6' : 'justify-end'
             }`}
-            style={{ maxWidth: isDesktopWeb ? 480 : undefined }}
           >
-            <View className="flex-row items-center justify-between">
-              <Text className="font-headline text-headline-sm text-ink">
-                Add a New Book
-              </Text>
-              <Pressable
-                onPress={() => setNewBookOpen(false)}
-                className="w-8 h-8 rounded-full bg-surface border border-line items-center justify-center"
-              >
-                <X size={16} color="#172726" />
-              </Pressable>
-            </View>
-
-            <View className="gap-1">
-              <Text className="font-mono-bold text-[10px] tracking-[0.8px] text-muted uppercase">
-                Book Title
-              </Text>
-              <TextInput
-                value={newBookTitle}
-                onChangeText={setNewBookTitle}
-                placeholder="e.g. Pather Panchali, Piranesi, Dune"
-                placeholderTextColor="#757069"
-                className="font-body text-body-md text-ink bg-surface border border-line rounded-md px-gutter-md py-3"
-              />
-            </View>
-
-            <View className="flex-row gap-gutter-sm">
-              <View className="flex-1 gap-1">
-                <Text className="font-mono-bold text-[10px] tracking-[0.8px] text-muted uppercase">
-                  Author (optional)
-                </Text>
-                <TextInput
-                  value={newBookAuthor}
-                  onChangeText={setNewBookAuthor}
-                  placeholder="Auto-fetched if blank"
-                  placeholderTextColor="#757069"
-                  className="font-body text-body-md text-ink bg-surface border border-line rounded-md px-gutter-md py-3"
-                />
-              </View>
-              <View className="w-24 gap-1">
-                <Text className="font-mono-bold text-[10px] tracking-[0.8px] text-muted uppercase">
-                  Chapter
-                </Text>
-                <TextInput
-                  value={newBookChapter}
-                  onChangeText={setNewBookChapter}
-                  keyboardType="number-pad"
-                  placeholder="1"
-                  placeholderTextColor="#757069"
-                  className="font-body text-body-md text-ink bg-surface border border-line rounded-md px-gutter-md py-3 text-center"
-                />
-              </View>
-            </View>
-
-            {createBookError && (
-              <Text className="font-body text-body-sm text-danger">
-                {createBookError}
-              </Text>
-            )}
-
             <Pressable
-              onPress={() => void handleCreateBook()}
-              disabled={creatingBook || !newBookTitle.trim()}
-              className={`py-3.5 rounded-md items-center ${
-                creatingBook || !newBookTitle.trim() ? 'bg-line' : 'bg-primary'
+              className="absolute inset-0"
+              onPress={() => setNewBookOpen(false)}
+            />
+            <View
+              className={`bg-background border border-line overflow-hidden px-gutter-lg pt-gutter-lg pb-gutter-xl w-full ${
+                isDesktopWeb ? 'rounded-xl' : 'rounded-t-2xl border-t'
               }`}
+              style={{
+                maxWidth: isDesktopWeb ? 480 : undefined,
+                maxHeight: '85%',
+              }}
             >
-              {creatingBook ? (
-                <ActivityIndicator color="#FFFCF6" />
-              ) : (
-                <Text className="font-label text-label-lg text-on-primary">
-                  Add Book &amp; Open →
-                </Text>
-              )}
-            </Pressable>
+              <ScrollView
+                style={{ flexShrink: 1 }}
+                keyboardShouldPersistTaps="handled"
+                bounces={false}
+                showsVerticalScrollIndicator={false}
+                contentContainerClassName="gap-gutter-md"
+              >
+                <View className="flex-row items-center justify-between">
+                  <Text className="font-headline text-headline-sm text-ink">
+                    Add a New Book
+                  </Text>
+                  <Pressable
+                    onPress={() => setNewBookOpen(false)}
+                    className="w-8 h-8 rounded-full bg-surface border border-line items-center justify-center"
+                  >
+                    <X size={16} color="#172726" />
+                  </Pressable>
+                </View>
+
+                <View className="gap-1">
+                  <Text className="font-mono-bold text-[10px] tracking-[0.8px] text-muted uppercase">
+                    Book Title
+                  </Text>
+                  <TextInput
+                    value={newBookTitle}
+                    onChangeText={setNewBookTitle}
+                    placeholder="e.g. Pather Panchali, Piranesi, Dune"
+                    placeholderTextColor="#757069"
+                    className="font-body text-body-md text-ink bg-surface border border-line rounded-md px-gutter-md py-3"
+                  />
+                </View>
+
+                <View className="flex-row gap-gutter-sm">
+                  <View className="flex-1 min-w-0 gap-1">
+                    <Text className="font-mono-bold text-[10px] tracking-[0.8px] text-muted uppercase">
+                      Author (optional)
+                    </Text>
+                    <TextInput
+                      value={newBookAuthor}
+                      onChangeText={setNewBookAuthor}
+                      placeholder="Auto-fetched if blank"
+                      placeholderTextColor="#757069"
+                      className="font-body text-body-md text-ink bg-surface border border-line rounded-md px-gutter-md py-3"
+                    />
+                  </View>
+                  <View className="w-24 gap-1 shrink-0">
+                    <Text className="font-mono-bold text-[10px] tracking-[0.8px] text-muted uppercase">
+                      Chapter
+                    </Text>
+                    <TextInput
+                      value={newBookChapter}
+                      onChangeText={setNewBookChapter}
+                      keyboardType="number-pad"
+                      placeholder="1"
+                      placeholderTextColor="#757069"
+                      className="font-body text-body-md text-ink bg-surface border border-line rounded-md px-gutter-md py-3 text-center"
+                    />
+                  </View>
+                </View>
+
+                {createBookError && (
+                  <Text className="font-body text-body-sm text-danger">
+                    {createBookError}
+                  </Text>
+                )}
+
+                <Pressable
+                  onPress={() => void handleCreateBook()}
+                  disabled={creatingBook || !newBookTitle.trim()}
+                  className={`py-3.5 rounded-md items-center ${
+                    creatingBook || !newBookTitle.trim() ? 'bg-line' : 'bg-primary'
+                  }`}
+                >
+                  {creatingBook ? (
+                    <ActivityIndicator color="#FFFCF6" />
+                  ) : (
+                    <Text className="font-label text-label-lg text-on-primary">
+                      Add Book &amp; Open →
+                    </Text>
+                  )}
+                </Pressable>
+              </ScrollView>
+            </View>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* Active Book Switcher Modal / Dropdown */}
@@ -1376,8 +1254,12 @@ export default function AgentHomeScreen() {
                     }`}
                   >
                     <BookCover book={b} width={38} height={54} />
-                    <View className="flex-1 gap-0.5">
-                      <Text className="font-headline text-title-md text-ink" numberOfLines={1}>
+                    <View className="flex-1 min-w-0 gap-0.5">
+                      <Text
+                        className="font-headline text-title-md text-ink"
+                        style={{ flexShrink: 1 }}
+                        numberOfLines={1}
+                      >
                         {b.title}
                       </Text>
                       <Text className="font-mono text-[10px] text-muted">
@@ -1406,6 +1288,19 @@ export default function AgentHomeScreen() {
           </View>
         </View>
       </Modal>
+
+      <RecommendationsModal
+        visible={recommendationsOpen}
+        onClose={closeRecommendationsModal}
+        recommendations={
+          recommendationsOpen ? modalRecommendations : homeRecommendations
+        }
+        basisSubtitle={recommendationsBasis}
+        addingRecId={addingRecId}
+        addedRecIds={addedRecIds}
+        error={recActionError}
+        onStartRecommendedBook={handleStartRecommendedBook}
+      />
 
       <PostCompletionRecModal
         visible={Boolean(completedBookModal)}
