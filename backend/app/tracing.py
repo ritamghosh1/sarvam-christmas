@@ -28,12 +28,30 @@ _tracer: Any = None
 _recent_events: deque[dict[str, Any]] = deque(maxlen=100)
 _LOG_FILE = BACKEND_DIR / "logs" / "events.jsonl"
 
+_SENSITIVE_KEY_FRAGMENTS = ("api_key", "secret", "password", "token", "authorization", "signature")
+
+
+def redact_sensitive(value: Any, _key: str = "") -> Any:
+    """Recursively scrub secrets/tokens so they never reach logs, events.jsonl, or Phoenix."""
+    lower_key = _key.lower()
+    if any(frag in lower_key for frag in _SENSITIVE_KEY_FRAGMENTS):
+        return "[REDACTED]"
+    if isinstance(value, dict):
+        return {k: redact_sensitive(v, str(k)) for k, v in value.items()}
+    if isinstance(value, list):
+        return [redact_sensitive(v, _key) for v in value]
+    if isinstance(value, tuple):
+        return tuple(redact_sensitive(v, _key) for v in value)
+    if isinstance(value, str) and lower_key == "" and value.lower().startswith("bearer "):
+        return "Bearer [REDACTED]"
+    return value
+
 
 def record_trace_event(event: dict[str, Any]) -> None:
     """Append a structured trace/request/client record to memory and backend/logs/events.jsonl."""
     payload = {
         "ts": datetime.now(UTC).isoformat(timespec="milliseconds"),
-        **event,
+        **redact_sensitive(event),
     }
     _recent_events.appendleft(payload)
     try:
@@ -147,7 +165,11 @@ class _LoggedSpan:
     def __enter__(self):
         self._started = time.perf_counter()
         self._active_span = self._inner.__enter__() if self._inner is not None else None
-        logger.info("SPAN start  %-18s attrs=%s", self._name, json.dumps(self._attrs, default=str))
+        logger.info(
+            "SPAN start  %-18s attrs=%s",
+            self._name,
+            json.dumps(redact_sensitive(self._attrs), default=str),
+        )
         return self
 
     def __exit__(self, exc_type, exc, tb):
@@ -155,12 +177,13 @@ class _LoggedSpan:
         status = "error" if exc_type else "ok"
         if exc_type:
             self._attrs["error"] = f"{exc_type.__name__}: {exc}"
+        safe_attrs = redact_sensitive(self._attrs)
         logger.info(
             "SPAN end    %-18s status=%s %dms attrs=%s",
             self._name,
             status,
             latency_ms,
-            json.dumps(self._attrs, default=str),
+            json.dumps(safe_attrs, default=str),
         )
         record_trace_event(
             {
@@ -168,7 +191,7 @@ class _LoggedSpan:
                 "name": self._name,
                 "status": status,
                 "latency_ms": latency_ms,
-                "attrs": self._attrs,
+                "attrs": safe_attrs,
             }
         )
         if self._inner is not None:

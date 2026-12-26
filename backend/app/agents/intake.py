@@ -171,11 +171,12 @@ async def _handle_create_book(
     title: str,
     author: str | None = None,
     current_chapter: int = 1,
+    book_id: UUID | None = None,
 ) -> dict[str, Any]:
     meta = await lookup_book_metadata(title=title, author=author)
     chapter_val = max(1, int(current_chapter or 1))
     book = Book(
-        id=uuid4(),
+        id=book_id or uuid4(),
         user_id=user_id,
         title=meta.title,
         author=meta.author,

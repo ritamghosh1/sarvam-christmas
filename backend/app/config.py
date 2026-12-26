@@ -23,6 +23,21 @@ class Settings(BaseSettings):
     sarvam_base_url: str = "https://api.sarvam.ai/v2"
     prism_ask_threshold: float = 0.72
 
+    # Sarvam Samvaad Voice Agent (backend only — never expose to /mobile)
+    # Optional dedicated workspace key (sk_samvaad_...) — falls back to SARVAM_API_KEY if empty
+    samvaad_api_key: str = ""
+    samvaad_org_id: str = ""
+    samvaad_workspace_id: str = ""
+    samvaad_app_id: str = "Conversatio-bae63c5a-b3b8"
+    samvaad_app_version: int = 5
+    samvaad_webhook_secret: str = ""
+
+    # Public tunnel safety — block dev-login & debug endpoints behind proxies by default
+    allow_public_dev_endpoints: bool = False
+    samvaad_max_session_seconds: int = 1800
+    samvaad_max_audio_chunk_bytes: int = 65536
+    samvaad_webhook_max_skew_seconds: int = 300
+
     # OpenTelemetry / Arize Phoenix
     phoenix_collector_endpoint: str = "http://localhost:6006/v1/traces"
     otel_service_name: str = "theia-backend"
