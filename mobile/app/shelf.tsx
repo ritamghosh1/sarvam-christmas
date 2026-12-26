@@ -34,7 +34,8 @@ type ShelfTab = 'shelf' | 'memory';
 
 export default function ShelfScreen() {
   const router = useRouter();
-  const { isDesktopWeb } = useResponsive();
+  const { isDesktopWeb, width } = useResponsive();
+  const colWidth = Math.max(92, Math.floor((Math.min(width, 600) - 32 - 24) / 3));
   const {
     books,
     traits,
@@ -115,13 +116,14 @@ export default function ShelfScreen() {
       >
         {/* Top Header Row */}
         <View className="flex-row items-center justify-between gap-gutter-sm">
-          <View className="flex-row items-center gap-gutter-md flex-1">
+          <View className="flex-row items-center gap-gutter-md flex-1 min-w-0">
             {!isDesktopWeb && <BackButton />}
-            <View className="flex-1">
+            <View className="flex-1 min-w-0">
               <Text
                 className={`font-headline text-ink ${
                   isDesktopWeb ? 'text-headline-lg' : 'text-headline-sm'
                 }`}
+                style={{ flexShrink: 1 }}
                 numberOfLines={1}
               >
                 Shelf &amp; Memory
@@ -134,7 +136,7 @@ export default function ShelfScreen() {
             </View>
           </View>
           {!isDesktopWeb && (
-            <View className="flex-row items-center gap-gutter-sm">
+            <View className="flex-row items-center gap-gutter-sm shrink-0">
               <HomeButton size={36} />
               <ProfileButton size={36} />
             </View>
@@ -197,17 +199,21 @@ export default function ShelfScreen() {
                       >
                         <View className="flex-row items-center gap-gutter-md">
                           <BookCover book={book} width={48} height={68} />
-                          <View className="flex-1 gap-1">
+                          <View className="flex-1 min-w-0 gap-1">
                             <View className="flex-row items-center gap-gutter-sm flex-wrap">
                               <Text
                                 className="font-title text-title-md text-ink"
+                                style={{ flexShrink: 1 }}
                                 numberOfLines={2}
                               >
                                 {book.title}
                               </Text>
                               <MonoBadge label={`CH. ${book.currentChapter}`} />
                             </View>
-                            <Text className="font-body text-body-sm text-ink-2">
+                            <Text
+                              className="font-body text-body-sm text-ink-2"
+                              numberOfLines={1}
+                            >
                               {book.author || 'Author pending'} · {book.thoughtCount} thoughts
                             </Text>
                           </View>
@@ -219,9 +225,12 @@ export default function ShelfScreen() {
                               setActiveBookId(book.id);
                               router.replace('/');
                             }}
-                            className="flex-1 py-2 rounded-md bg-primary-soft items-center active:opacity-80"
+                            className="flex-1 min-w-0 py-2 rounded-md bg-primary-soft items-center active:opacity-80"
                           >
-                            <Text className="font-label text-label-sm text-on-primary-soft">
+                            <Text
+                              className="font-label text-label-sm text-on-primary-soft"
+                              numberOfLines={1}
+                            >
                               Resume
                             </Text>
                           </Pressable>
@@ -229,7 +238,7 @@ export default function ShelfScreen() {
                           <Pressable
                             onPress={() => void handleMarkFinished(book)}
                             disabled={isFinishing}
-                            className="flex-row items-center justify-center gap-1.5 px-3.5 py-2 rounded-md bg-background border border-secondary/70 active:bg-secondary/20"
+                            className="flex-row items-center justify-center gap-1.5 px-3.5 py-2 rounded-md bg-background border border-secondary/70 active:bg-secondary/20 shrink-0"
                           >
                             {isFinishing ? (
                               <ActivityIndicator size="small" color="#172726" />
@@ -275,13 +284,13 @@ export default function ShelfScreen() {
                         setActiveBookId(book.id);
                         router.push(`/draft/${book.id}`);
                       }}
-                      style={{ width: isDesktopWeb ? 148 : 104 }}
+                      style={{ width: isDesktopWeb ? 148 : colWidth }}
                       className="gap-gutter-xs"
                     >
                       <BookCover
                         book={book}
-                        width={isDesktopWeb ? 148 : 104}
-                        height={isDesktopWeb ? 202 : 140}
+                        width={isDesktopWeb ? 148 : colWidth}
+                        height={isDesktopWeb ? 202 : Math.round(colWidth * 1.35)}
                         showPostedDot
                       />
                       <Text
@@ -313,10 +322,13 @@ export default function ShelfScreen() {
             {finishedBooks.length > 0 && latestFinished && (
               <View className="gap-gutter-md pt-2 border-t border-line">
                 <View className="flex-row items-center justify-between gap-2 flex-wrap">
-                  <View className="gap-0.5 flex-1">
+                  <View className="gap-0.5 flex-1 min-w-0">
                     <View className="flex-row items-center gap-1.5">
                       <Sparkles size={14} color="#B84E1E" />
-                      <Text className="font-headline text-headline-sm text-ink">
+                      <Text
+                        className="font-headline text-headline-sm text-ink"
+                        style={{ flexShrink: 1 }}
+                      >
                         Next Reads Based on Your Shelf
                       </Text>
                     </View>
@@ -324,7 +336,7 @@ export default function ShelfScreen() {
                       Because you finished {latestFinished.shortTitle ?? latestFinished.title} and your saved preferences.
                     </Text>
                   </View>
-                  <View className="px-2.5 py-0.5 rounded-full bg-terracotta-soft border border-terracotta/25">
+                  <View className="px-2.5 py-0.5 rounded-full bg-terracotta-soft border border-terracotta/25 shrink-0">
                     <Text className="font-mono-bold text-[9px] text-on-terracotta-soft uppercase">
                       Preview UI
                     </Text>
@@ -346,7 +358,7 @@ export default function ShelfScreen() {
                           width={48}
                           height={68}
                         />
-                        <View className="flex-1 gap-1">
+                        <View className="flex-1 min-w-0 gap-1">
                           <Text
                             className="font-headline text-title-md text-ink"
                             numberOfLines={1}
@@ -421,6 +433,7 @@ export default function ShelfScreen() {
               return (
                 <View
                   key={t.id}
+                  style={{ maxWidth: '100%' }}
                   className={`flex-row items-center gap-gutter-xs px-gutter-md py-1.5 rounded-full ${
                     primaryChip
                       ? 'bg-inverse'
@@ -428,6 +441,7 @@ export default function ShelfScreen() {
                   }`}
                 >
                   <Text
+                    style={{ flexShrink: 1 }}
                     className={`font-label text-label-md ${
                       primaryChip ? 'text-on-inverse' : 'text-ink'
                     }`}
@@ -438,6 +452,7 @@ export default function ShelfScreen() {
                     onPress={() => void removeTrait(t.id)}
                     accessibilityLabel={`Remove ${t.trait}`}
                     hitSlop={6}
+                    className="shrink-0"
                   >
                     <X
                       size={13}
@@ -460,7 +475,7 @@ export default function ShelfScreen() {
         {/* Account Footer */}
         <View className="bg-surface border border-line rounded-lg p-gutter-md flex-row items-center justify-between gap-gutter-sm">
           <Text
-            className="font-mono text-[11px] text-ink-2 flex-1"
+            className="font-mono text-[11px] text-ink-2 flex-1 min-w-0"
             numberOfLines={1}
           >
             {userEmail ?? 'Signed in'}
@@ -470,7 +485,7 @@ export default function ShelfScreen() {
               await signOut();
               router.replace('/');
             }}
-            className="flex-row items-center gap-1 px-gutter-md py-1.5 rounded-DEFAULT bg-surface-2 border border-line"
+            className="flex-row items-center gap-1 px-gutter-md py-1.5 rounded-DEFAULT bg-surface-2 border border-line shrink-0"
           >
             <LogOut size={13} color="#67635C" strokeWidth={2} />
             <Text className="font-label text-label-sm text-ink-2">

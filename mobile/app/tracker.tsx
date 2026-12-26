@@ -173,7 +173,7 @@ export default function TrackerLeaderboardScreen() {
       >
         {/* Header */}
         <View className="flex-row items-end justify-between gap-3">
-          <View className="gap-1 flex-1">
+          <View className="gap-1 flex-1 min-w-0">
             <Text className="font-mono-bold text-[10px] tracking-[1px] text-muted uppercase">
               Daily Habit &amp; Community
             </Text>
@@ -181,13 +181,14 @@ export default function TrackerLeaderboardScreen() {
               className={`font-headline text-ink ${
                 isDesktopWeb ? 'text-display-lg' : 'text-display-lg-mobile'
               }`}
+              style={{ flexShrink: 1 }}
             >
               Tracker &amp; Leaderboard
             </Text>
           </View>
           <EditorialPress
             onPress={() => void loadAll()}
-            className="w-10 h-10 rounded-full bg-surface border border-line items-center justify-center"
+            className="w-10 h-10 rounded-full bg-surface border border-line items-center justify-center shrink-0"
             accessibilityLabel="Refresh tracker and leaderboard"
           >
             <RefreshCw size={16} color="#005552" />
@@ -198,13 +199,14 @@ export default function TrackerLeaderboardScreen() {
         <View className="flex-row bg-surface-2 p-1 rounded-xl border border-line">
           <EditorialPress
             onPress={() => setTab('tracker')}
-            className={`py-2.5 rounded-lg flex-row items-center justify-center gap-1.5 ${
+            className={`py-2.5 px-2 rounded-lg flex-row items-center justify-center gap-1.5 min-w-0 ${
               tab === 'tracker' ? 'bg-surface border border-line' : ''
             }`}
-            style={{ flex: 1 }}
+            style={{ flex: 1, minWidth: 0 }}
           >
             <Flame size={15} color={tab === 'tracker' ? '#B84E1E' : '#67635C'} />
             <Text
+              numberOfLines={1}
               className={`font-label text-label-md ${
                 tab === 'tracker' ? 'text-ink' : 'text-ink-2'
               }`}
@@ -214,13 +216,14 @@ export default function TrackerLeaderboardScreen() {
           </EditorialPress>
           <EditorialPress
             onPress={() => setTab('leaderboard')}
-            className={`py-2.5 rounded-lg flex-row items-center justify-center gap-1.5 ${
+            className={`py-2.5 px-2 rounded-lg flex-row items-center justify-center gap-1.5 min-w-0 ${
               tab === 'leaderboard' ? 'bg-surface border border-line' : ''
             }`}
-            style={{ flex: 1 }}
+            style={{ flex: 1, minWidth: 0 }}
           >
             <Trophy size={15} color={tab === 'leaderboard' ? '#005552' : '#67635C'} />
             <Text
+              numberOfLines={1}
               className={`font-label text-label-md ${
                 tab === 'leaderboard' ? 'text-ink' : 'text-ink-2'
               }`}
@@ -258,7 +261,7 @@ export default function TrackerLeaderboardScreen() {
                     </View>
                   </View>
 
-                  <View className="flex-row gap-3">
+                  <View className="flex-row flex-wrap gap-2.5">
                     <View className="bg-on-inverse/10 border border-on-inverse/15 rounded-lg px-3.5 py-2.5 items-center min-w-[78px]">
                       <View className="flex-row items-center gap-1">
                         <Flame size={15} color="#DEAD55" />
@@ -440,13 +443,17 @@ export default function TrackerLeaderboardScreen() {
             <StaggeredEntrance delay={160}>
               <View className="bg-surface border border-line rounded-xl p-gutter-md gap-gutter-sm">
                 <View className="flex-row items-center justify-between gap-2">
-                  <View className="flex-row items-center gap-1.5">
+                  <View className="flex-row items-center gap-1.5 flex-1 min-w-0">
                     <Sparkles size={15} color="#B84E1E" />
-                    <Text className="font-mono-bold text-[11px] tracking-[0.8px] text-ink uppercase">
+                    <Text
+                      className="font-mono-bold text-[11px] tracking-[0.8px] text-ink uppercase"
+                      style={{ flexShrink: 1 }}
+                      numberOfLines={1}
+                    >
                       Powered by 8 Sarvam AI Products
                     </Text>
                   </View>
-                  <View className="px-2 py-0.5 rounded-full bg-primary-soft">
+                  <View className="px-2 py-0.5 rounded-full bg-primary-soft shrink-0">
                     <Text className="font-mono-bold text-[9px] text-on-primary-soft uppercase">
                       {languagesUsed.length} lang used
                     </Text>
@@ -457,12 +464,19 @@ export default function TrackerLeaderboardScreen() {
                   {SARVAM_PRODUCTS.map((p) => (
                     <View
                       key={p.name}
+                      style={{ maxWidth: '100%' }}
                       className="px-2.5 py-1.5 rounded-md bg-background border border-line flex-row items-center gap-1.5"
                     >
-                      <Text className="font-mono-bold text-[10px] text-primary">
+                      <Text
+                        className="font-mono-bold text-[10px] text-primary"
+                        style={{ flexShrink: 1 }}
+                      >
                         {p.name}
                       </Text>
-                      <Text className="font-body text-[10px] text-muted">
+                      <Text
+                        className="font-body text-[10px] text-muted"
+                        style={{ flexShrink: 1 }}
+                      >
                         · {p.role}
                       </Text>
                     </View>
@@ -482,7 +496,7 @@ export default function TrackerLeaderboardScreen() {
                     return (
                       <View
                         key={entry.userId}
-                        className={`flex-1 rounded-xl p-3.5 items-center gap-1.5 border ${
+                        className={`flex-1 min-w-0 rounded-xl p-3 items-center gap-1.5 border ${
                           isFirst
                             ? 'bg-inverse border-inverse py-5'
                             : entry.isCurrentUser
@@ -501,6 +515,7 @@ export default function TrackerLeaderboardScreen() {
                           }
                         />
                         <Text
+                          numberOfLines={1}
                           className={`font-mono-bold text-[10px] uppercase ${
                             isFirst ? 'text-secondary' : 'text-muted'
                           }`}
@@ -516,6 +531,7 @@ export default function TrackerLeaderboardScreen() {
                           {entry.displayName}
                         </Text>
                         <Text
+                          numberOfLines={1}
                           className={`font-mono-bold text-[13px] ${
                             isFirst ? 'text-primary-soft' : 'text-primary'
                           }`}
@@ -523,6 +539,7 @@ export default function TrackerLeaderboardScreen() {
                           {entry.totalPoints} pts
                         </Text>
                         <Text
+                          numberOfLines={1}
                           className={`font-mono text-[9px] ${
                             isFirst ? 'text-primary-soft/80' : 'text-muted'
                           }`}
@@ -565,31 +582,35 @@ export default function TrackerLeaderboardScreen() {
                         idx < entries.length - 1 ? 'border-b border-line' : ''
                       } ${entry.isCurrentUser ? 'bg-primary-soft/50' : ''}`}
                     >
-                      <Text className="font-mono-bold text-[12px] text-muted w-7">
+                      <Text className="font-mono-bold text-[12px] text-muted w-7 shrink-0">
                         #{entry.rank}
                       </Text>
-                      <View className="flex-1 gap-0.5">
+                      <View className="flex-1 min-w-0 gap-0.5">
                         <View className="flex-row items-center gap-1.5">
                           <Text
                             className="font-label text-label-md text-ink"
+                            style={{ flexShrink: 1 }}
                             numberOfLines={1}
                           >
                             {entry.displayName}
                           </Text>
                           {entry.isCurrentUser && (
-                            <View className="px-1.5 py-0.5 rounded-full bg-primary">
+                            <View className="px-1.5 py-0.5 rounded-full bg-primary shrink-0">
                               <Text className="font-mono-bold text-[8px] text-on-primary uppercase">
                                 You
                               </Text>
                             </View>
                           )}
                         </View>
-                        <Text className="font-mono text-[10px] text-muted">
+                        <Text
+                          className="font-mono text-[10px] text-muted"
+                          numberOfLines={1}
+                        >
                           {entry.booksRead} read · {entry.thoughtsCount} notes ·{' '}
                           {entry.languagesCount} lang · {entry.currentStreak}d streak
                         </Text>
                       </View>
-                      <Text className="font-headline text-title-md text-primary">
+                      <Text className="font-headline text-title-md text-primary shrink-0">
                         {entry.totalPoints}
                       </Text>
                     </View>

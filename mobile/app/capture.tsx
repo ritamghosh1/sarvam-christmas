@@ -20,6 +20,7 @@ import {
 import React, { ComponentRef, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -59,6 +60,13 @@ export default function CaptureScreen() {
   const router = useRouter();
   const { mode } = useLocalSearchParams<{ mode?: string }>();
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const turnYRef = useRef<Record<string, number>>({});
+  const replyCardYRef = useRef<Record<string, number>>({});
+  const inlineEditYRef = useRef<Record<string, number>>({});
+  const followupYRef = useRef<Record<string, number>>({});
+  const keyboardVisibleRef = useRef(false);
+  const pendingScrollRef = useRef<(() => void) | null>(null);
+  const scrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const {
     profile,
     activeBook,
@@ -110,8 +118,94 @@ export default function CaptureScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isRecording]);
 
+  useEffect(() => {
+    const showEvent =
+      Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent =
+      Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+
+    const showSub = Keyboard.addListener(showEvent, () => {
+      keyboardVisibleRef.current = true;
+      const fn = pendingScrollRef.current;
+      if (fn) {
+        pendingScrollRef.current = null;
+        if (scrollTimerRef.current) {
+          clearTimeout(scrollTimerRef.current);
+          scrollTimerRef.current = null;
+        }
+        requestAnimationFrame(() => fn());
+      }
+    });
+
+    const hideSub = Keyboard.addListener(hideEvent, () => {
+      keyboardVisibleRef.current = false;
+    });
+
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+      if (scrollTimerRef.current) {
+        clearTimeout(scrollTimerRef.current);
+        scrollTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  const scheduleAfterKeyboard = (fn: () => void) => {
+    if (scrollTimerRef.current) {
+      clearTimeout(scrollTimerRef.current);
+      scrollTimerRef.current = null;
+    }
+    if (keyboardVisibleRef.current) {
+      scrollTimerRef.current = setTimeout(() => {
+        scrollTimerRef.current = null;
+        fn();
+      }, 120);
+      return;
+    }
+    pendingScrollRef.current = fn;
+    scrollTimerRef.current = setTimeout(() => {
+      scrollTimerRef.current = null;
+      const pending = pendingScrollRef.current;
+      if (pending) {
+        pendingScrollRef.current = null;
+        pending();
+      }
+    }, 300);
+  };
+
   const scrollToBottom = () => {
-    setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 120);
+    setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 150);
+  };
+
+  const scrollBottomOnFocus = () => {
+    scheduleAfterKeyboard(() => {
+      scrollRef.current?.scrollToEnd({ animated: true });
+    });
+  };
+
+  const scrollTurnIntoView = (turnId: string, kind: 'edit' | 'followup') => {
+    scheduleAfterKeyboard(() => {
+      const turnY = turnYRef.current[turnId];
+      const cardY = replyCardYRef.current[turnId] ?? 0;
+      const sectionY =
+        kind === 'edit'
+          ? inlineEditYRef.current[turnId]
+          : followupYRef.current[turnId];
+
+      if (typeof turnY === 'number') {
+        const targetY =
+          typeof sectionY === 'number'
+            ? turnY + cardY + sectionY
+            : turnY + cardY + 80;
+        scrollRef.current?.scrollTo({
+          y: Math.max(0, targetY - 24),
+          animated: true,
+        });
+      } else {
+        scrollRef.current?.scrollToEnd({ animated: true });
+      }
+    });
   };
 
   const playReplyUri = async (uri: string | null) => {
@@ -314,7 +408,13 @@ export default function CaptureScreen() {
     <SafeAreaView className="flex-1 bg-background" edges={['top', 'bottom']}>
       <KeyboardAvoidingView
         className="flex-1"
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={
+          Platform.OS === 'ios'
+            ? 'padding'
+            : Platform.OS === 'android'
+            ? 'height'
+            : undefined
+        }
       >
         <View className="flex-1 justify-between px-gutter-lg pt-gutter-sm pb-gutter-md gap-gutter-sm">
           {/* Top Bar */}
@@ -324,9 +424,13 @@ export default function CaptureScreen() {
             <Pressable
               onPress={() => router.push('/select-book')}
               accessibilityLabel="Change book or chapter"
-              className="flex-1 flex-row items-center justify-center gap-gutter-xs px-gutter-sm py-1.5 rounded-full bg-surface border border-line mx-1"
+              className="flex-1 min-w-0 flex-row items-center justify-center gap-gutter-xs px-gutter-sm py-1.5 rounded-full bg-surface border border-line mx-1"
             >
-              <Text className="font-label text-label-md text-ink" numberOfLines={1}>
+              <Text
+                className="font-label text-label-md text-ink"
+                style={{ flexShrink: 1 }}
+                numberOfLines={1}
+              >
                 {activeBook
                   ? `${activeBook.shortTitle ?? activeBook.title} · Ch. ${activeBook.currentChapter}`
                   : 'New session'}
@@ -334,25 +438,29 @@ export default function CaptureScreen() {
               <ChevronDown size={14} color="#67635C" strokeWidth={2} />
             </Pressable>
 
-            <View className="flex-row items-center gap-gutter-xs">
+            <View className="flex-row items-center gap-gutter-xs shrink-0">
               <HomeButton size={36} />
               <ProfileButton size={36} />
             </View>
           </View>
 
           {/* Compact Language Lock Strip */}
-          <View className="flex-row items-center justify-between">
+          <View className="flex-row items-center justify-between flex-wrap gap-1.5">
             <Pressable
               onPress={() => setLangPickerOpen(true)}
-              className="flex-row items-center gap-1.5 px-gutter-md py-1 rounded-full bg-primary-soft border border-primary/20 active:opacity-80"
+              className="flex-row items-center gap-1.5 px-gutter-md py-1 rounded-full bg-primary-soft border border-primary/20 active:opacity-80 min-w-0 shrink"
             >
               <Globe size={12} color="#005552" />
-              <Text className="font-mono-bold text-[10px] text-on-primary-soft">
+              <Text
+                className="font-mono-bold text-[10px] text-on-primary-soft"
+                style={{ flexShrink: 1 }}
+                numberOfLines={1}
+              >
                 {activeLangOpt.native} · {activeLangOpt.short}
               </Text>
               <ChevronDown size={11} color="#004340" />
             </Pressable>
-            <Text className="font-mono text-[10px] text-muted">
+            <Text className="font-mono text-[10px] text-muted shrink-0">
               Max 0:45 voice note
             </Text>
           </View>
@@ -363,6 +471,8 @@ export default function CaptureScreen() {
             className="flex-1"
             contentContainerClassName="gap-gutter-md py-gutter-sm pb-gutter-lg"
             showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
           >
             {turns.length === 0 && !isSubmitting && (
               <View className="bg-surface border border-line rounded-lg p-gutter-lg gap-gutter-sm">
@@ -386,7 +496,13 @@ export default function CaptureScreen() {
                 !turn.followupAnswered;
 
               return (
-                <View key={turn.id} className="gap-gutter-sm">
+                <View
+                  key={turn.id}
+                  onLayout={(e) => {
+                    turnYRef.current[turn.id] = e.nativeEvent.layout.y;
+                  }}
+                  className="gap-gutter-sm"
+                >
                   {/* User Utterance Bubble */}
                   {turn.userText ? (
                     <View className="self-end max-w-[88%] bg-primary-soft border border-primary/20 rounded-lg rounded-br-sm px-gutter-md py-gutter-sm gap-1">
@@ -402,9 +518,14 @@ export default function CaptureScreen() {
                   ) : null}
 
                   {/* Assistant Reply + Status Update Receipts */}
-                  <View className="self-start w-[94%] bg-surface border border-line rounded-lg rounded-bl-sm p-gutter-md gap-gutter-sm">
+                  <View
+                    onLayout={(e) => {
+                      replyCardYRef.current[turn.id] = e.nativeEvent.layout.y;
+                    }}
+                    className="self-start w-[94%] bg-surface border border-line rounded-lg rounded-bl-sm p-gutter-md gap-gutter-sm"
+                  >
                     <View className="flex-row items-start justify-between gap-gutter-sm">
-                      <Text className="font-headline-regular text-body-lg text-ink flex-1">
+                      <Text className="font-headline-regular text-body-lg text-ink flex-1 min-w-0">
                         {turn.result.replyText}
                       </Text>
                       {turn.replyAudioUri && (
@@ -460,10 +581,16 @@ export default function CaptureScreen() {
 
                     {/* Inline Thought Editor */}
                     {isEditing && turn.result.createdNoteId && (
-                      <View className="gap-gutter-xs pt-1">
+                      <View
+                        onLayout={(e) => {
+                          inlineEditYRef.current[turn.id] = e.nativeEvent.layout.y;
+                        }}
+                        className="gap-gutter-xs pt-1"
+                      >
                         <TextInput
                           value={editNoteDraft}
                           onChangeText={setEditNoteDraft}
+                          onFocus={() => scrollTurnIntoView(turn.id, 'edit')}
                           multiline
                           className="font-body text-body-sm text-ink bg-background border border-line rounded-DEFAULT p-gutter-sm"
                         />
@@ -491,7 +618,12 @@ export default function CaptureScreen() {
 
                     {/* Optional Single Follow-Up Question (Prism Gate) */}
                     {hasFollowup && (
-                      <View className="bg-surface-2 border border-line rounded-DEFAULT p-gutter-sm gap-gutter-sm mt-1">
+                      <View
+                        onLayout={(e) => {
+                          followupYRef.current[turn.id] = e.nativeEvent.layout.y;
+                        }}
+                        className="bg-surface-2 border border-line rounded-DEFAULT p-gutter-sm gap-gutter-sm mt-1"
+                      >
                         <Text className="font-body text-body-sm text-ink">
                           {turn.result.optionalFollowupQuestion}
                         </Text>
@@ -503,6 +635,7 @@ export default function CaptureScreen() {
                               [turn.id]: txt,
                             }))
                           }
+                          onFocus={() => scrollTurnIntoView(turn.id, 'followup')}
                           placeholder="Quick reply (optional)…"
                           placeholderTextColor="#757069"
                           className="font-body text-body-sm text-ink bg-surface border border-line rounded-DEFAULT px-gutter-sm py-1.5"
@@ -578,11 +711,11 @@ export default function CaptureScreen() {
           <View className="gap-gutter-sm border-t border-line pt-gutter-sm">
             {isRecording ? (
               <View
-                className={`bg-surface rounded-full px-gutter-md py-2 flex-row items-center justify-between gap-gutter-sm border ${
+                className={`bg-surface rounded-full px-gutter-md py-2 flex-row flex-wrap items-center justify-between gap-2 border ${
                   nearLimit ? 'border-danger' : 'border-terracotta/40'
                 }`}
               >
-                <View className="flex-row items-center gap-gutter-sm">
+                <View className="flex-row items-center gap-gutter-sm min-w-0">
                   <Waveform active />
                   <Text
                     className={`font-mono-bold text-mono-sm ${
@@ -594,7 +727,7 @@ export default function CaptureScreen() {
                 </View>
                 <Pressable
                   onPress={() => void stopAndSubmitAudio()}
-                  className="flex-row items-center gap-1.5 px-gutter-md py-2 rounded-full bg-terracotta"
+                  className="flex-row items-center gap-1.5 px-gutter-md py-2 rounded-full bg-terracotta shrink-0"
                 >
                   <Square size={11} color="#FFFFFF" fill="#FFFFFF" />
                   <Text className="font-label text-label-md text-on-terracotta">
@@ -604,21 +737,22 @@ export default function CaptureScreen() {
               </View>
             ) : (
               <View className="flex-row items-center gap-gutter-sm">
-                <View className="flex-1 flex-row items-center bg-surface border border-line rounded-full px-gutter-md py-2 gap-gutter-xs">
+                <View className="flex-1 min-w-0 flex-row items-center bg-surface border border-line rounded-full px-gutter-md py-2 gap-gutter-xs">
                   <TextInput
                     value={textInput}
                     onChangeText={setTextInput}
+                    onFocus={scrollBottomOnFocus}
                     onSubmitEditing={() => void submitText()}
                     returnKeyType="send"
                     placeholder="Reply or log a thought…"
                     placeholderTextColor="#757069"
-                    className="flex-1 font-body text-body-md text-ink p-0"
+                    className="flex-1 min-w-0 font-body text-body-md text-ink p-0"
                   />
                   {textInput.trim() ? (
                     <Pressable
                       onPress={() => void submitText()}
                       disabled={isSubmitting}
-                      className="w-8 h-8 rounded-full bg-primary items-center justify-center"
+                      className="w-8 h-8 rounded-full bg-primary items-center justify-center shrink-0"
                     >
                       <Send size={14} color="#FFFCF6" />
                     </Pressable>
@@ -629,7 +763,7 @@ export default function CaptureScreen() {
                   onPress={() => void startRecording()}
                   disabled={isSubmitting}
                   accessibilityLabel="Speak turn"
-                  className="w-12 h-12 rounded-full bg-terracotta items-center justify-center active:opacity-90"
+                  className="w-12 h-12 rounded-full bg-terracotta items-center justify-center active:opacity-90 shrink-0"
                 >
                   <Mic size={20} color="#FFFFFF" strokeWidth={2.2} />
                 </Pressable>

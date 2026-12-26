@@ -140,7 +140,7 @@ export function PostCompletionRecModal({
             {/* Completed Book Summary + Rating */}
             <View className="bg-surface border border-line rounded-xl p-4 flex-row gap-4 items-center">
               <BookCover book={completedBook} width={62} height={88} />
-              <View className="flex-1 gap-2">
+              <View className="flex-1 min-w-0 gap-2">
                 <View className="gap-0.5">
                   <Text
                     className="font-headline text-headline-sm text-ink leading-[24px]"
@@ -156,7 +156,7 @@ export function PostCompletionRecModal({
                   </Text>
                 </View>
 
-                <View className="flex-row items-center gap-1.5">
+                <View className="flex-row items-center gap-1.5 flex-wrap">
                   {[1, 2, 3, 4, 5].map((star) => {
                     const filled = star <= currentRating;
                     return (
@@ -189,16 +189,19 @@ export function PostCompletionRecModal({
                   onClose();
                   onDraftReview(completedBook);
                 }}
-                className="flex-1 flex-row items-center justify-center gap-2 py-3 rounded-md bg-primary active:opacity-90"
+                className="flex-1 min-w-0 flex-row items-center justify-center gap-2 py-3 px-3 rounded-md bg-primary active:opacity-90"
               >
-                <Text className="font-label text-label-md text-on-primary">
+                <Text
+                  className="font-label text-label-md text-on-primary"
+                  numberOfLines={1}
+                >
                   Stage &amp; Draft Review
                 </Text>
                 <ArrowRight size={15} color="#FFFCF6" strokeWidth={2.2} />
               </Pressable>
               <Pressable
                 onPress={onClose}
-                className="px-5 py-3 rounded-md bg-surface-2 border border-line items-center justify-center"
+                className="px-5 py-3 rounded-md bg-surface-2 border border-line items-center justify-center shrink-0"
               >
                 <Text className="font-label text-label-md text-ink">Done</Text>
               </Pressable>
@@ -208,10 +211,10 @@ export function PostCompletionRecModal({
             <View className="gap-3 pt-2 border-t border-line">
               <View className="gap-1">
                 <View className="flex-row items-center justify-between gap-2 flex-wrap">
-                  <Text className="font-headline text-headline-sm text-ink">
+                  <Text className="font-headline text-headline-sm text-ink flex-1 min-w-0">
                     What to Read Next
                   </Text>
-                  <View className="px-2 py-0.5 rounded-full bg-terracotta-soft border border-terracotta/25">
+                  <View className="px-2 py-0.5 rounded-full bg-terracotta-soft border border-terracotta/25 shrink-0">
                     <Text className="font-mono-bold text-[9px] text-on-terracotta-soft uppercase">
                       Recommendation Engine · Preview UI
                     </Text>
@@ -237,7 +240,7 @@ export function PostCompletionRecModal({
                         width={46}
                         height={66}
                       />
-                      <View className="flex-1 gap-1">
+                      <View className="flex-1 min-w-0 gap-1">
                         <Text
                           className="font-headline text-title-md text-ink leading-[20px]"
                           numberOfLines={1}

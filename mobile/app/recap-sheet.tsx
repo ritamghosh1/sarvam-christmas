@@ -90,7 +90,7 @@ export default function RecapSheetScreen() {
       <SafeAreaView className="flex-1 bg-ink/30 justify-end">
         <View className="bg-surface rounded-t-xl p-gutter-xl gap-gutter-md">
           <View className="flex-row items-center justify-between gap-gutter-sm">
-            <Text className="font-headline text-headline-md text-ink">
+            <Text className="font-headline text-headline-md text-ink flex-1 min-w-0">
               Select a book first
             </Text>
             <BackButton variant="close" surface="surface-2" size={34} />
@@ -117,7 +117,7 @@ export default function RecapSheetScreen() {
           <Text className="font-mono-bold text-[11px] tracking-[0.8px] text-on-inverse">
             — AUDIO RECAP —
           </Text>
-          <Text className="font-headline text-headline-md text-on-inverse">
+          <Text className="font-headline text-headline-md text-on-inverse text-center">
             {activeBook.shortTitle ?? activeBook.title}
           </Text>
           <Text className="font-title-italic text-body-sm text-on-inverse/90">
@@ -146,16 +146,19 @@ export default function RecapSheetScreen() {
         </Pressable>
 
         <View className="flex-row items-start justify-between gap-gutter-md pb-gutter-lg">
-          <View className="flex-row items-center gap-gutter-md flex-1">
+          <View className="flex-row items-center gap-gutter-md flex-1 min-w-0">
             <BookCover book={activeBook} width={56} height={80} />
-            <View className="flex-1 gap-gutter-sm">
+            <View className="flex-1 min-w-0 gap-gutter-sm">
               <Text className="font-headline text-headline-md text-ink">
                 Your Recap · Up to Ch. {activeBook.currentChapter}
               </Text>
               {recap && (
-                <View className="flex-row items-center gap-1.5 px-gutter-md py-1 rounded-full bg-success-soft self-start">
+                <View className="flex-row items-center gap-1.5 px-gutter-md py-1 rounded-full bg-success-soft self-start max-w-full">
                   <ShieldCheck size={14} color="#1B5E37" strokeWidth={2.2} />
-                  <Text className="font-label text-label-sm text-on-success-soft">
+                  <Text
+                    className="font-label text-label-sm text-on-success-soft"
+                    style={{ flexShrink: 1 }}
+                  >
                     From {recap.noteCount} of your notes
                   </Text>
                 </View>

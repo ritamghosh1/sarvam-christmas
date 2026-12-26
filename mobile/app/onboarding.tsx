@@ -182,7 +182,7 @@ export default function OnboardingScreen() {
             return (
               <View
                 key={s.id}
-                className={`flex-1 flex-row items-center justify-center gap-1.5 py-2 rounded-full border ${
+                className={`flex-1 min-w-0 flex-row items-center justify-center gap-1 px-1.5 py-2 rounded-full border ${
                   active
                     ? 'bg-primary border-primary'
                     : done
@@ -194,6 +194,7 @@ export default function OnboardingScreen() {
                   <Check size={12} color="#004340" strokeWidth={2.6} />
                 ) : (
                   <Text
+                    numberOfLines={1}
                     className={`font-mono-bold text-[10px] ${
                       active ? 'text-secondary' : 'text-muted'
                     }`}
@@ -202,7 +203,9 @@ export default function OnboardingScreen() {
                   </Text>
                 )}
                 <Text
-                  className={`font-mono-bold text-[10px] tracking-[0.6px] ${
+                  numberOfLines={1}
+                  style={{ flexShrink: 1 }}
+                  className={`font-mono-bold text-[10px] tracking-[0.4px] ${
                     active
                       ? 'text-on-primary'
                       : done
@@ -280,9 +283,9 @@ export default function OnboardingScreen() {
                 : 'bg-surface-2 border-line active:opacity-80'
             }`}
           >
-            <View className="flex-row items-center gap-2.5 flex-1">
+            <View className="flex-row items-center gap-2.5 flex-1 min-w-0">
               <Globe size={17} color="#005552" strokeWidth={2} />
-              <View className="flex-1">
+              <View className="flex-1 min-w-0">
                 <Text className="font-label text-label-md text-ink">
                   {isCustomLang
                     ? `${chosenLang.label} (${chosenLang.native})`
@@ -323,7 +326,7 @@ export default function OnboardingScreen() {
       {step === 2 && (
         <View className="gap-5">
           <View className="flex-row items-start justify-between gap-3">
-            <View className="gap-1.5 flex-1">
+            <View className="gap-1.5 flex-1 min-w-0">
               <Text className="font-headline text-display-lg-mobile text-ink leading-[34px]">
                 Pick genres you gravitate toward
               </Text>
@@ -331,7 +334,7 @@ export default function OnboardingScreen() {
                 Choose a few favorites so we can curate your opening shelf.
               </Text>
             </View>
-            <View className="px-3 py-1 rounded-full bg-surface-2 border border-line">
+            <View className="px-3 py-1 rounded-full bg-surface-2 border border-line shrink-0">
               <Text className="font-mono-bold text-[10px] text-ink uppercase">
                 {selectedGenres.length} selected
               </Text>
@@ -380,7 +383,7 @@ export default function OnboardingScreen() {
             })}
           </View>
 
-          <View className="flex-row items-center justify-between pt-2 border-t border-line">
+          <View className="flex-row flex-wrap items-center justify-between pt-2 border-t border-line gap-2">
             <Pressable
               onPress={() => setStep(1)}
               className="flex-row items-center gap-1.5 px-4 py-3 rounded-md bg-surface-2 border border-line"
@@ -391,7 +394,9 @@ export default function OnboardingScreen() {
 
             <Pressable
               onPress={handleContinueFromGenres}
-              className="flex-row items-center gap-2 px-6 py-3.5 rounded-md bg-primary active:opacity-90"
+              className={`flex-row items-center gap-2 py-3.5 rounded-md bg-primary active:opacity-90 ${
+                isDesktopWeb ? 'px-6' : 'px-4'
+              }`}
             >
               <Text className="font-label text-label-lg text-on-primary">
                 See Recommendations
@@ -445,7 +450,7 @@ export default function OnboardingScreen() {
                     width={54}
                     height={76}
                   />
-                  <View className="flex-1 gap-1.5">
+                  <View className="flex-1 min-w-0 gap-1.5">
                     <View className="flex-row items-center justify-between gap-2">
                       <View className="px-2 py-0.5 rounded-full bg-primary-soft">
                         <Text className="font-mono-bold text-[9px] text-on-primary-soft uppercase">
@@ -506,7 +511,7 @@ export default function OnboardingScreen() {
             })}
           </View>
 
-          <View className="flex-row items-center justify-between pt-2 border-t border-line gap-3">
+          <View className="flex-row flex-wrap items-center justify-between pt-2 border-t border-line gap-3">
             <Pressable
               onPress={() => setStep(2)}
               className="flex-row items-center gap-1.5 px-4 py-3 rounded-md bg-surface-2 border border-line"
@@ -517,7 +522,9 @@ export default function OnboardingScreen() {
 
             <Pressable
               onPress={handleFinish}
-              className="flex-row items-center gap-2 px-6 py-3.5 rounded-md bg-inverse active:opacity-90"
+              className={`flex-row items-center gap-2 py-3.5 rounded-md bg-inverse active:opacity-90 ${
+                isDesktopWeb ? 'px-6' : 'px-4'
+              }`}
             >
               <Text className="font-label text-label-lg text-on-inverse">
                 Enter My Reading Desk

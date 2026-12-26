@@ -311,9 +311,13 @@ export default function LiveVoiceScreen() {
           <Pressable
             onPress={() => router.push('/select-book')}
             accessibilityLabel="Change book or chapter"
-            className="flex-1 flex-row items-center justify-center gap-gutter-xs px-gutter-sm py-1.5 rounded-full bg-surface border border-line mx-1"
+            className="flex-1 min-w-0 flex-row items-center justify-center gap-gutter-xs px-gutter-sm py-1.5 rounded-full bg-surface border border-line mx-1"
           >
-            <Text className="font-label text-label-md text-ink" numberOfLines={1}>
+            <Text
+              className="font-label text-label-md text-ink"
+              style={{ flexShrink: 1 }}
+              numberOfLines={1}
+            >
               {activeBook
                 ? `${activeBook.shortTitle ?? activeBook.title} · Ch. ${activeBook.currentChapter}`
                 : 'Live Session'}
@@ -321,7 +325,7 @@ export default function LiveVoiceScreen() {
             <ChevronDown size={14} color="#67635C" strokeWidth={2} />
           </Pressable>
 
-          <View className="flex-row items-center gap-gutter-xs">
+          <View className="flex-row items-center gap-gutter-xs shrink-0">
             <HomeButton size={36} />
             <ProfileButton size={36} />
           </View>
@@ -459,7 +463,7 @@ export default function LiveVoiceScreen() {
         )}
 
         {/* Bottom Thumb-Zone Controls */}
-        <View className="flex-row items-center justify-center gap-gutter-md pt-gutter-xs border-t border-line">
+        <View className="flex-row flex-wrap items-center justify-center gap-gutter-md pt-gutter-xs border-t border-line">
           {supported && (connState === 'listening' || connState === 'speaking' || connState === 'connecting') ? (
             <>
               <Pressable

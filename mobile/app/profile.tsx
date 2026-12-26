@@ -1,9 +1,12 @@
 import { useRouter } from 'expo-router';
 import { Check, ChevronDown, Globe, LogOut, MapPin, Mic, User, Volume2 } from 'lucide-react-native';
-import React, { useEffect, useState } from 'react';
+import React, { ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
+  Keyboard,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   ScrollView,
   Text,
@@ -40,6 +43,47 @@ export default function ProfileScreen() {
   const [savedToast, setSavedToast] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [langModalVisible, setLangModalVisible] = useState(false);
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const identityCardYRef = useRef(0);
+  const fieldOffsetsRef = useRef<Record<string, number>>({});
+  const focusedFieldRef = useRef<string | null>(null);
+  const scrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const performScrollToField = useCallback((fieldKey: string) => {
+    const fieldY = fieldOffsetsRef.current[fieldKey] ?? 0;
+    const targetY = Math.max(0, identityCardYRef.current + fieldY - 24);
+    scrollRef.current?.scrollTo({ y: targetY, animated: true });
+  }, []);
+
+  const scrollToIdentityField = (fieldKey: string) => {
+    focusedFieldRef.current = fieldKey;
+    if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
+    scrollTimerRef.current = setTimeout(() => {
+      if (focusedFieldRef.current === fieldKey) {
+        performScrollToField(fieldKey);
+      }
+    }, 300);
+  };
+
+  useEffect(() => {
+    const showSub = Keyboard.addListener('keyboardDidShow', () => {
+      const key = focusedFieldRef.current;
+      if (!key) return;
+      requestAnimationFrame(() => {
+        if (focusedFieldRef.current === key) {
+          performScrollToField(key);
+        }
+      });
+    });
+    const hideSub = Keyboard.addListener('keyboardDidHide', () => {
+      focusedFieldRef.current = null;
+    });
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+      if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
+    };
+  }, [performScrollToField]);
 
   useEffect(() => {
     if (!profile) return;
@@ -89,32 +133,49 @@ export default function ProfileScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top', 'bottom']}>
-      <ScrollView
+      <KeyboardAvoidingView
         className="flex-1"
-        contentContainerClassName="px-gutter-lg py-gutter-md gap-gutter-lg pb-gutter-xl"
-        showsVerticalScrollIndicator={false}
+        behavior={
+          Platform.OS === 'ios'
+            ? 'padding'
+            : Platform.OS === 'android'
+            ? 'height'
+            : undefined
+        }
       >
-        {/* Header */}
-        <View className="flex-row items-center justify-between gap-gutter-sm">
-          <View className="flex-row items-center gap-gutter-md flex-1">
-            <BackButton size={38} label="Back" />
-            <Text className="font-headline text-headline-sm text-ink" numberOfLines={1}>
-              Profile &amp; Voice
-            </Text>
-          </View>
+        <ScrollView
+          ref={scrollRef}
+          className="flex-1"
+          contentContainerClassName="px-gutter-lg py-gutter-md gap-gutter-lg pb-gutter-xl"
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
+        >
+          {/* Header */}
+          <View className="flex-row items-center justify-between gap-gutter-sm">
+            <View className="flex-row items-center gap-gutter-md flex-1 min-w-0">
+              <BackButton size={38} label="Back" />
+              <Text
+                className="font-headline text-headline-sm text-ink"
+                style={{ flexShrink: 1 }}
+                numberOfLines={1}
+              >
+                Profile &amp; Voice
+              </Text>
+            </View>
 
-          <View className="flex-row items-center gap-gutter-sm">
-            {savedToast && (
-              <View className="flex-row items-center gap-1 px-gutter-md py-1 rounded-full bg-success-soft">
-                <Check size={13} color="#1B5E37" strokeWidth={2.3} />
-                <Text className="font-label text-[11px] text-on-success-soft">
-                  Saved
-                </Text>
-              </View>
-            )}
-            <HomeButton size={36} />
+            <View className="flex-row items-center gap-gutter-sm shrink-0">
+              {savedToast && (
+                <View className="flex-row items-center gap-1 px-gutter-md py-1 rounded-full bg-success-soft">
+                  <Check size={13} color="#1B5E37" strokeWidth={2.3} />
+                  <Text className="font-label text-[11px] text-on-success-soft">
+                    Saved
+                  </Text>
+                </View>
+              )}
+              <HomeButton size={36} />
+            </View>
           </View>
-        </View>
 
         {/* Avatar + Live Reading Stats */}
         <View className="bg-surface border border-line rounded-lg p-gutter-lg items-center gap-gutter-md">
@@ -180,27 +241,54 @@ export default function ProfileScreen() {
         </View>
 
         {/* Identity Fields */}
-        <View className="bg-surface border border-line rounded-lg p-gutter-lg gap-gutter-md">
+        <View
+          className="bg-surface border border-line rounded-lg p-gutter-lg gap-gutter-md"
+          onLayout={(e) => {
+            identityCardYRef.current = e.nativeEvent.layout.y;
+          }}
+        >
           <Text className="font-title text-title-md text-ink">About You</Text>
 
-          <View className="gap-1">
+          <View
+            className="gap-1"
+            onLayout={(e) => {
+              fieldOffsetsRef.current.displayName = e.nativeEvent.layout.y;
+            }}
+          >
             <Text className="font-mono-bold text-[11px] text-muted">NAME</Text>
             <TextInput
               value={displayName}
               onChangeText={setDisplayName}
+              onFocus={() => scrollToIdentityField('displayName')}
+              onBlur={() => {
+                if (focusedFieldRef.current === 'displayName') {
+                  focusedFieldRef.current = null;
+                }
+              }}
               placeholder="Your name"
               placeholderTextColor="#757069"
               className="font-body text-body-md text-ink bg-background border border-line rounded-DEFAULT px-gutter-md py-gutter-sm"
             />
           </View>
 
-          <View className="gap-1">
+          <View
+            className="gap-1"
+            onLayout={(e) => {
+              fieldOffsetsRef.current.avatarUrl = e.nativeEvent.layout.y;
+            }}
+          >
             <Text className="font-mono-bold text-[11px] text-muted">
               PHOTO URL (OPTIONAL)
             </Text>
             <TextInput
               value={avatarUrl}
               onChangeText={setAvatarUrl}
+              onFocus={() => scrollToIdentityField('avatarUrl')}
+              onBlur={() => {
+                if (focusedFieldRef.current === 'avatarUrl') {
+                  focusedFieldRef.current = null;
+                }
+              }}
               placeholder="https://..."
               placeholderTextColor="#757069"
               autoCapitalize="none"
@@ -208,24 +296,46 @@ export default function ProfileScreen() {
             />
           </View>
 
-          <View className="gap-1">
+          <View
+            className="gap-1"
+            onLayout={(e) => {
+              fieldOffsetsRef.current.location = e.nativeEvent.layout.y;
+            }}
+          >
             <Text className="font-mono-bold text-[11px] text-muted">
               LOCATION
             </Text>
             <TextInput
               value={location}
               onChangeText={setLocation}
+              onFocus={() => scrollToIdentityField('location')}
+              onBlur={() => {
+                if (focusedFieldRef.current === 'location') {
+                  focusedFieldRef.current = null;
+                }
+              }}
               placeholder="City, Country"
               placeholderTextColor="#757069"
               className="font-body text-body-md text-ink bg-background border border-line rounded-DEFAULT px-gutter-md py-gutter-sm"
             />
           </View>
 
-          <View className="gap-1">
+          <View
+            className="gap-1"
+            onLayout={(e) => {
+              fieldOffsetsRef.current.bio = e.nativeEvent.layout.y;
+            }}
+          >
             <Text className="font-mono-bold text-[11px] text-muted">BIO</Text>
             <TextInput
               value={bio}
               onChangeText={setBio}
+              onFocus={() => scrollToIdentityField('bio')}
+              onBlur={() => {
+                if (focusedFieldRef.current === 'bio') {
+                  focusedFieldRef.current = null;
+                }
+              }}
               placeholder="What genres or authors keep you up reading?"
               placeholderTextColor="#757069"
               multiline
@@ -249,20 +359,26 @@ export default function ProfileScreen() {
             </Text>
             <Pressable
               onPress={() => setLangModalVisible(true)}
-              className="flex-row items-center justify-between bg-background border border-line rounded-md px-gutter-md py-3 active:bg-surface-2"
+              className="flex-row items-center justify-between gap-gutter-sm bg-background border border-line rounded-md px-gutter-md py-3 active:bg-surface-2"
             >
-              <View className="flex-row items-center gap-gutter-sm flex-1">
+              <View className="flex-row items-center gap-gutter-sm flex-1 min-w-0">
                 <Globe size={16} color="#005552" />
-                <View className="flex-1">
-                  <Text className="font-label text-label-md text-ink">
+                <View className="flex-1 min-w-0">
+                  <Text
+                    className="font-label text-label-md text-ink"
+                    numberOfLines={1}
+                  >
                     {getLanguageOption(preferredLanguage).label}
                   </Text>
-                  <Text className="font-mono text-[10px] text-muted">
+                  <Text
+                    className="font-mono text-[10px] text-muted"
+                    numberOfLines={1}
+                  >
                     {getLanguageOption(preferredLanguage).native} · {preferredLanguage}
                   </Text>
                 </View>
               </View>
-              <ChevronDown size={16} color="#67635C" />
+              <ChevronDown size={16} color="#67635C" className="shrink-0" />
             </Pressable>
           </View>
 
@@ -277,6 +393,7 @@ export default function ProfileScreen() {
                   <Pressable
                     key={voice.id}
                     onPress={() => setPreferredVoice(voice.id)}
+                    style={{ maxWidth: '100%' }}
                     className={`px-gutter-md py-2 rounded-md border ${
                       active
                         ? 'bg-terracotta-soft border-terracotta'
@@ -284,13 +401,17 @@ export default function ProfileScreen() {
                     }`}
                   >
                     <Text
+                      style={{ flexShrink: 1 }}
                       className={`font-label text-label-sm ${
                         active ? 'text-on-terracotta-soft' : 'text-ink'
                       }`}
                     >
                       {voice.label}
                     </Text>
-                    <Text className="font-mono text-[10px] text-muted">
+                    <Text
+                      style={{ flexShrink: 1 }}
+                      className="font-mono text-[10px] text-muted"
+                    >
                       {voice.vibe}
                     </Text>
                   </Pressable>
@@ -301,11 +422,11 @@ export default function ProfileScreen() {
 
           <Pressable
             onPress={() => setAutoSpeak((v) => !v)}
-            className="flex-row items-center justify-between pt-gutter-sm border-t border-line"
+            className="flex-row items-center justify-between gap-gutter-sm pt-gutter-sm border-t border-line"
           >
-            <View className="flex-row items-center gap-gutter-sm flex-1">
+            <View className="flex-row items-center gap-gutter-sm flex-1 min-w-0">
               <Volume2 size={18} color="#005552" strokeWidth={1.9} />
-              <View className="flex-1">
+              <View className="flex-1 min-w-0">
                 <Text className="font-label text-label-md text-ink">
                   Speak replies automatically
                 </Text>
@@ -315,7 +436,7 @@ export default function ProfileScreen() {
               </View>
             </View>
             <View
-              className={`w-9 h-5 rounded-full p-0.5 justify-center ${
+              className={`w-9 h-5 rounded-full p-0.5 justify-center shrink-0 ${
                 autoSpeak ? 'bg-primary items-end' : 'bg-line items-start'
               }`}
             >
@@ -358,7 +479,8 @@ export default function ProfileScreen() {
           <LogOut size={15} color="#67635C" strokeWidth={2} />
           <Text className="font-label text-label-md text-ink-2">Sign out</Text>
         </Pressable>
-      </ScrollView>
+        </ScrollView>
+      </KeyboardAvoidingView>
 
       <LanguagePickerModal
         visible={langModalVisible}

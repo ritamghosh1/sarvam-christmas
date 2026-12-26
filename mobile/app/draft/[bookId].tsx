@@ -258,12 +258,18 @@ export default function DraftReviewStudioScreen() {
     <SafeAreaView className="flex-1 bg-background" edges={['top', 'bottom']}>
       <KeyboardAvoidingView
         className="flex-1"
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={
+          Platform.OS === 'ios'
+            ? 'padding'
+            : Platform.OS === 'android'
+            ? 'height'
+            : undefined
+        }
       >
         {/* Top Bar & Sub-bar */}
         <View className="px-gutter-lg pt-gutter-md pb-gutter-md gap-gutter-sm border-b border-line bg-surface">
           <View className="flex-row items-center justify-between gap-gutter-sm">
-            <View className="flex-row items-center gap-gutter-sm flex-1">
+            <View className="flex-row items-center gap-gutter-sm flex-1 min-w-0">
               <BackButton
                 fallback={book ? `/stage/${book.id}` : '/'}
                 surface="surface-2"
@@ -271,22 +277,25 @@ export default function DraftReviewStudioScreen() {
                 label="Back to Staging Area"
               />
               <Text
-                className="font-headline text-headline-sm text-ink flex-1"
+                className="font-headline text-headline-sm text-ink flex-1 min-w-0"
                 numberOfLines={1}
               >
                 {book?.shortTitle ?? book?.title ?? 'Book'} · Draft
               </Text>
             </View>
 
-            <View className="flex-row items-center gap-gutter-xs">
+            <View className="flex-row items-center gap-gutter-xs shrink-0">
               <EditorialPress
                 onPress={handleGenerateDraft}
                 disabled={busy || !book}
-                className={`px-gutter-sm py-2 rounded-md ${
+                className={`px-2.5 py-1.5 rounded-md ${
                   busy || !book ? 'bg-line' : 'bg-terracotta'
                 }`}
               >
-                <Text className="font-label text-label-sm text-on-terracotta">
+                <Text
+                  className="font-label text-label-sm text-on-terracotta"
+                  numberOfLines={1}
+                >
                   {activeDraft ? 'New Draft' : 'Generate v1'}
                 </Text>
               </EditorialPress>
@@ -308,12 +317,13 @@ export default function DraftReviewStudioScreen() {
                 <EditorialPress
                   key={m.key}
                   onPress={() => setReviewMode(m.key)}
-                  style={{ flex: 1 }}
-                  className={`py-1.5 rounded-md items-center ${
+                  style={{ flex: 1, minWidth: 0 }}
+                  className={`py-1.5 px-2 rounded-md items-center min-w-0 ${
                     active ? 'bg-surface border border-line' : ''
                   }`}
                 >
                   <Text
+                    numberOfLines={1}
                     className={`font-label text-label-sm ${
                       active ? 'text-primary' : 'text-ink-2'
                     }`}
@@ -329,6 +339,7 @@ export default function DraftReviewStudioScreen() {
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
             contentContainerClassName="gap-gutter-sm items-center"
           >
             {bookDrafts.length > 0 && (
@@ -388,7 +399,7 @@ export default function DraftReviewStudioScreen() {
           {activeDraft && (
             <View className="px-gutter-md py-2 rounded-DEFAULT bg-success-soft flex-row items-center gap-gutter-xs">
               <CheckCircle2 size={15} color="#1B5E37" strokeWidth={2.2} />
-              <Text className="font-label text-[11px] text-on-success-soft flex-1">
+              <Text className="font-label text-[11px] text-on-success-soft flex-1 min-w-0">
                 {activeDraft.reviewMode === 'short_take' ? 'Short Take' : 'Deep Editorial'} ·{' '}
                 Grounded in {activeDraft.groundedNoteCount} of your notes ·{' '}
                 {activeDraft.criticPassed
@@ -404,6 +415,7 @@ export default function DraftReviewStudioScreen() {
           className="flex-1"
           contentContainerClassName="p-gutter-lg gap-gutter-md"
           showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
         >
           {/* 5-Star Rating + AI "Generate for You" Card */}
           {book && (
@@ -456,7 +468,7 @@ export default function DraftReviewStudioScreen() {
                 {suggestedRating && (
                   <View className="bg-background border border-secondary/50 rounded-lg p-3 gap-1.5">
                     <View className="flex-row items-center justify-between gap-2">
-                      <Text className="font-label text-label-md text-ink">
+                      <Text className="font-label text-label-md text-ink flex-1 min-w-0">
                         Suggested from your {suggestedRating.groundedNoteCount} notes:{' '}
                         <Text className="text-warning">
                           {suggestedRating.suggestedRating}/5 ★
@@ -464,7 +476,7 @@ export default function DraftReviewStudioScreen() {
                       </Text>
                       <EditorialPress
                         onPress={() => void handleRateChange(suggestedRating.suggestedRating)}
-                        className="px-2.5 py-1 rounded-full bg-primary"
+                        className="px-2.5 py-1 rounded-full bg-primary shrink-0"
                       >
                         <Text className="font-label text-[11px] text-on-primary">
                           Apply Rating
@@ -493,9 +505,13 @@ export default function DraftReviewStudioScreen() {
             <StaggeredEntrance delay={50}>
               <View className="bg-surface border border-line rounded-xl p-3 gap-2">
                 <View className="flex-row items-center justify-between gap-2">
-                  <View className="flex-row items-center gap-1.5">
+                  <View className="flex-row items-center gap-1.5 flex-1 min-w-0">
                     <Globe size={14} color="#005552" />
-                    <Text className="font-mono-bold text-[10px] tracking-[0.8px] text-ink uppercase">
+                    <Text
+                      className="font-mono-bold text-[10px] tracking-[0.8px] text-ink uppercase"
+                      style={{ flexShrink: 1 }}
+                      numberOfLines={1}
+                    >
                       Sarvam Translate (11 Languages)
                     </Text>
                   </View>
@@ -503,7 +519,7 @@ export default function DraftReviewStudioScreen() {
                     <EditorialPress
                       onPress={() => void handleToggleScript()}
                       disabled={translating}
-                      className="px-2.5 py-1 rounded-full bg-primary-soft"
+                      className="px-2.5 py-1 rounded-full bg-primary-soft shrink-0"
                     >
                       <Text className="font-mono-bold text-[10px] text-on-primary-soft">
                         {scriptMode === 'native' ? 'Romanize →' : '← Native'}
@@ -515,6 +531,7 @@ export default function DraftReviewStudioScreen() {
                 <ScrollView
                   horizontal
                   showsHorizontalScrollIndicator={false}
+                  keyboardShouldPersistTaps="handled"
                   contentContainerClassName="gap-1.5"
                 >
                   {INDIC_LANGS.map((l) => {
@@ -677,7 +694,7 @@ export default function DraftReviewStudioScreen() {
 
         {/* Sticky Bottom Comment Bar */}
         <View className="bg-surface border-t border-line px-gutter-lg py-gutter-md flex-row items-center gap-gutter-sm">
-          <View className="flex-1 flex-row items-center gap-gutter-sm bg-surface-2 border border-line rounded-full px-gutter-md py-2">
+          <View className="flex-1 min-w-0 flex-row items-center gap-gutter-sm bg-surface-2 border border-line rounded-full px-gutter-md py-2">
             <TextInput
               value={comment}
               onChangeText={setComment}
@@ -689,7 +706,7 @@ export default function DraftReviewStudioScreen() {
                   : 'Comment on draft to create vN+1…'
               }
               placeholderTextColor="#67635C"
-              className="flex-1 font-body text-body-sm text-ink p-0"
+              className="flex-1 min-w-0 font-body text-body-sm text-ink p-0"
             />
             <Pressable onPress={() => router.push('/capture')} hitSlop={8}>
               <Mic size={18} color="#B84E1E" strokeWidth={2} />
@@ -699,7 +716,7 @@ export default function DraftReviewStudioScreen() {
           <EditorialPress
             onPress={handleSubmitComment}
             disabled={busy || !comment.trim() || !activeDraft}
-            className={`w-10 h-10 rounded-full items-center justify-center ${
+            className={`w-10 h-10 rounded-full items-center justify-center shrink-0 ${
               comment.trim() && activeDraft ? 'bg-primary' : 'bg-line'
             }`}
           >
