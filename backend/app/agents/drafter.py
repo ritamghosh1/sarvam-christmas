@@ -19,7 +19,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Book, BookMemory, DraftVersion, UserMemory
-from app.schemas import CriticReport, DraftParagraph, DraftVersionOut, Platform
+from app.schemas import CriticReport, DraftParagraph, DraftVersionOut, Platform, ReviewMode
 from app.services.sarvam import MODELS, chat_completion
 from app.tracing import set_span_attributes, start_span
 
@@ -64,10 +64,28 @@ Hard rules:
 - If a note is marked `pinned: true`, include its phrasing verbatim inside one of the paragraphs.
 - Style/voice traits (if provided) guide ONLY sentence rhythm, warmth, and register — NEVER add facts from them.
 - Attach valid `source_note_ids` from the staged notes to every paragraph.
+- Review mode guidelines:
+  - `short_take`: produce a crisp, punchy, shareable take (1–2 short paragraphs, ~2–4 sentences total).
+  - `deep_editorial`: produce a rich, thoughtful literary editorial review (3–5 paragraphs).
 - Platform guidelines:
-  - `letterboxd`: crisp, personal, evocative diary-style paragraphs (2–4 short paragraphs).
-  - `x_thread`: punchy thread posts, each under 260 characters (3–5 posts).
-  - `linkedin`: thoughtful, structured reflection with clear spacing (2–4 paragraphs).
+  - `letterboxd`: crisp, personal, evocative diary-style paragraphs.
+  - `x_thread`: punchy thread posts, each under 260 characters (1–2 posts for short_take, 3–5 for deep_editorial).
+  - `linkedin`: thoughtful, structured reflection with clear spacing.
+- Output ONLY valid JSON."""
+
+RATING_SYSTEM_PROMPT = """You are Theia's grounded book rating assistant.
+Based STRICTLY on the reader's own staged thoughts below, suggest a fair star rating out of 5.0 (in 0.5 increments: 0.5, 1.0, ..., 5.0) that reflects the reader's own praise, excitement, critiques, and emotional resonance.
+
+Schema:
+{
+  "suggested_rating": 4.0,
+  "rationale": "1-2 warm, concise sentences strictly summarizing why your own notes point to this score.",
+  "highlights": ["short quote or theme from notes (max 3)"]
+}
+
+Hard rules:
+- Use ONLY the staged notes below. NEVER reference outside plot details or external reviews.
+- Clamp `suggested_rating` to [0.5, 5.0] rounded to nearest 0.5.
 - Output ONLY valid JSON."""
 
 CRITIC_SYSTEM_PROMPT = """You are the Grounding Critic in Theia's book review team.
@@ -281,6 +299,7 @@ async def _run_writer(
     *,
     book_title: str,
     platform: Platform,
+    review_mode: ReviewMode = "deep_editorial",
     staged_payload: list[dict[str, Any]],
     valid_note_ids: set[UUID],
     fallback_ids: list[UUID],
@@ -295,6 +314,7 @@ async def _run_writer(
     writer_payload: dict[str, Any] = {
         "book_title": book_title,
         "platform": platform,
+        "review_mode": review_mode,
         "writing_voice_style_only": voice_traits,
         "staged_notes": staged_payload,
     }
@@ -335,6 +355,7 @@ async def generate_draft(
     user_id: UUID,
     book_id: UUID,
     platform: Platform = "letterboxd",
+    review_mode: ReviewMode = "deep_editorial",
     completion_fn: Callable[..., Awaitable[Any]] | None = None,
 ) -> DraftVersionOut:
     """Run Outliner -> Writer -> Grounding Critic (+ at most 1 bounded retry) -> vN."""
@@ -382,6 +403,7 @@ async def generate_draft(
         llm_call,
         book_title=book.title,
         platform=platform,
+        review_mode=review_mode,
         staged_payload=staged_payload,
         valid_note_ids=valid_note_ids,
         fallback_ids=fallback_ids,
@@ -397,6 +419,7 @@ async def generate_draft(
             llm_call,
             book_title=book.title,
             platform=platform,
+            review_mode=review_mode,
             staged_payload=staged_payload,
             valid_note_ids=valid_note_ids,
             fallback_ids=fallback_ids,
@@ -413,6 +436,7 @@ async def generate_draft(
         book_id=book.id,
         version=next_version,
         platform=platform,
+        review_mode=review_mode,
         paragraphs=[p.model_dump(mode="json") for p in paragraphs],
         critic_report=critic_report.model_dump(mode="json"),
         parent_comment=None,
@@ -431,6 +455,7 @@ async def revise_draft(
     comment: str,
     target_paragraph_id: str | None = None,
     platform: Platform | None = None,
+    review_mode: ReviewMode | None = None,
     completion_fn: Callable[..., Awaitable[Any]] | None = None,
 ) -> DraftVersionOut:
     """Apply a user comment onto the latest draft via Writer -> Critic (+ bounded 1 retry)."""
@@ -450,6 +475,9 @@ async def revise_draft(
 
     next_version = int(latest.version) + 1
     effective_platform: Platform = platform or latest.platform  # type: ignore[assignment]
+    effective_mode: ReviewMode = (
+        review_mode or getattr(latest, "review_mode", None) or "deep_editorial"  # type: ignore[assignment]
+    )
     staged_payload = _serialize_staged_notes(notes)
     valid_note_ids = {n.id for n in notes}
     fallback_ids = [n.id for n in notes]
@@ -458,6 +486,7 @@ async def revise_draft(
         llm_call,
         book_title=book.title,
         platform=effective_platform,
+        review_mode=effective_mode,
         staged_payload=staged_payload,
         valid_note_ids=valid_note_ids,
         fallback_ids=fallback_ids,
@@ -474,6 +503,7 @@ async def revise_draft(
             llm_call,
             book_title=book.title,
             platform=effective_platform,
+            review_mode=effective_mode,
             staged_payload=staged_payload,
             valid_note_ids=valid_note_ids,
             fallback_ids=fallback_ids,
@@ -491,6 +521,7 @@ async def revise_draft(
         book_id=book.id,
         version=next_version,
         platform=effective_platform,
+        review_mode=effective_mode,
         paragraphs=[p.model_dump(mode="json") for p in paragraphs],
         critic_report=critic_report.model_dump(mode="json"),
         parent_comment=comment.strip(),
@@ -500,3 +531,99 @@ async def revise_draft(
     await db.commit()
     await db.refresh(draft)
     return DraftVersionOut.model_validate(draft)
+
+
+def _clamp_half_star(val: float) -> float:
+    clamped = max(0.5, min(5.0, float(val)))
+    return round(clamped * 2) / 2
+
+
+def _heuristic_rating_from_notes(notes: list[BookMemory]) -> dict[str, Any]:
+    positive = ("love", "loved", "amazing", "brilliant", "great", "haunting", "poetic", "favorite", "favourite", "moving", "masterpiece", "good", "compelling")
+    negative = ("boring", "slow", "confusing", "weak", "hate", "hated", "flat", "disappointing", "dragged", "tedious", "clunky")
+    score = 3.5
+    highlights: list[str] = []
+    for n in notes:
+        txt = (n.cleaned_note or n.raw_transcript).lower()
+        for w in positive:
+            if w in txt:
+                score += 0.25
+        for w in negative:
+            if w in txt:
+                score -= 0.35
+        if len(highlights) < 2:
+            snippet = (n.cleaned_note or n.raw_transcript).strip()
+            if snippet:
+                highlights.append(snippet[:90] + ("…" if len(snippet) > 90 else ""))
+    return {
+        "suggested_rating": _clamp_half_star(score),
+        "rationale": (
+            f"Estimated strictly from the tone across {len(notes)} staged "
+            f"{'note' if len(notes) == 1 else 'notes'} in your own voice."
+        ),
+        "highlights": highlights,
+    }
+
+
+async def suggest_book_rating(
+    db: AsyncSession,
+    user_id: UUID,
+    book_id: UUID,
+    completion_fn: Callable[..., Awaitable[Any]] | None = None,
+) -> dict[str, Any]:
+    """Generate a grounded 0.5–5.0 star rating strictly from the reader's staged notes."""
+    llm_call = completion_fn or chat_completion
+    book, notes, _ = await _load_grounding_context(db, user_id, book_id)
+    staged_payload = _serialize_staged_notes(notes)
+
+    with start_span(
+        "drafter.suggest_rating",
+        attributes={"book.id": str(book.id), "note.count": len(notes)},
+    ) as span:
+        try:
+            data, tin, tout = await _call_json_llm(
+                llm_call,
+                model=MODELS["intake"],
+                messages=[
+                    {"role": "system", "content": RATING_SYSTEM_PROMPT},
+                    {
+                        "role": "user",
+                        "content": json.dumps(
+                            {"book_title": book.title, "staged_notes": staged_payload}
+                        ),
+                    },
+                ],
+                temperature=0.1,
+            )
+            rating = _clamp_half_star(float(data.get("suggested_rating", 3.5)))
+            rationale = str(data.get("rationale") or "").strip() or (
+                f"Grounded in {len(notes)} of your staged notes."
+            )
+            highlights = [
+                str(h).strip() for h in (data.get("highlights") or []) if str(h).strip()
+            ][:3]
+            set_span_attributes(
+                span,
+                {
+                    "tokens.input": tin,
+                    "tokens.output": tout,
+                    "suggested.rating": rating,
+                },
+            )
+            return {
+                "book_id": book.id,
+                "suggested_rating": rating,
+                "rationale": rationale,
+                "highlights": highlights,
+                "grounded_note_count": len(notes),
+            }
+        except Exception as exc:  # noqa: BLE001 - deterministic grounded fallback
+            logger.warning("Rating LLM fallback triggered: %s", exc)
+            fb = _heuristic_rating_from_notes(notes)
+            return {
+                "book_id": book.id,
+                "suggested_rating": fb["suggested_rating"],
+                "rationale": fb["rationale"],
+                "highlights": fb["highlights"],
+                "grounded_note_count": len(notes),
+            }

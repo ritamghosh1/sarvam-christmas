@@ -1,3 +1,4 @@
+import * as SecureStore from 'expo-secure-store';
 import React, {
   createContext,
   useCallback,
@@ -6,25 +7,37 @@ import React, {
   useMemo,
   useState,
 } from 'react';
+import { Platform } from 'react-native';
 import {
   deleteUserMemoryApi,
   fetchBookNotesApi,
   fetchBootstrap,
+  fetchLeaderboardApi,
+  fetchTrackerMeApi,
   generateDraftApi,
   generateRecapApi,
+  logReadingSessionApi,
+  logReviewShareApi,
   loginApi,
   mapBook,
   mapDraft,
   mapIntakeTurn,
+  mapLeaderboard,
   mapNote,
   mapProfile,
+  mapSuggestedRating,
+  mapTrackerSummary,
   mapTrait,
   patchBookApi,
   patchNoteApi,
   patchProfileApi,
+  patchTrackerGoalApi,
   postIntakeTurn,
   registerApi,
   reviseDraftApi,
+  suggestBookRatingApi,
+  translateTextApi,
+  transliterateTextApi,
 } from './api';
 import {
   getCachedRecapPath,
@@ -44,10 +57,64 @@ import {
   DraftPlatform,
   DraftVersion,
   IntakeTurnResult,
+  LeaderboardData,
   RecapData,
+  ReviewMode,
+  SuggestedRating,
+  TrackerSummary,
   UserMemoryTrait,
   UserProfile,
 } from './types';
+
+const GENRES_STORAGE_KEY = 'theia_preferred_genres';
+const ONBOARDING_STORAGE_KEY = 'theia_needs_onboarding';
+
+async function readLocalValue(key: string): Promise<string | null> {
+  if (Platform.OS === 'web') {
+    try {
+      return typeof window !== 'undefined' ? window.localStorage.getItem(key) : null;
+    } catch {
+      return null;
+    }
+  }
+  try {
+    return await SecureStore.getItemAsync(key);
+  } catch {
+    return null;
+  }
+}
+
+async function writeLocalValue(key: string, value: string): Promise<void> {
+  if (Platform.OS === 'web') {
+    try {
+      if (typeof window !== 'undefined') window.localStorage.setItem(key, value);
+    } catch {
+      // Ignore storage quota/privacy errors
+    }
+    return;
+  }
+  try {
+    await SecureStore.setItemAsync(key, value);
+  } catch {
+    // Ignore native storage errors
+  }
+}
+
+async function removeLocalValue(key: string): Promise<void> {
+  if (Platform.OS === 'web') {
+    try {
+      if (typeof window !== 'undefined') window.localStorage.removeItem(key);
+    } catch {
+      // Ignore storage errors
+    }
+    return;
+  }
+  try {
+    await SecureStore.deleteItemAsync(key);
+  } catch {
+    // Ignore native storage errors
+  }
+}
 
 function makeUuidV4(): string {
   return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
@@ -111,17 +178,45 @@ interface MarginStoreValue {
   answerNoteFollowup: (noteId: string, answer: string) => Promise<void>;
   drafts: DraftVersion[];
   getDraftsForBook: (bookId: string) => DraftVersion[];
-  generateDraft: (bookId: string, platform: DraftPlatform) => Promise<DraftVersion>;
+  generateDraft: (
+    bookId: string,
+    platform: DraftPlatform,
+    reviewMode?: ReviewMode
+  ) => Promise<DraftVersion>;
   addCommentRevision: (
     bookId: string,
     platform: DraftPlatform,
     comment: string,
-    targetParagraphId?: string | null
+    targetParagraphId?: string | null,
+    reviewMode?: ReviewMode
   ) => Promise<DraftVersion>;
+  suggestBookRating: (bookId: string) => Promise<SuggestedRating>;
+  tracker: TrackerSummary | null;
+  leaderboard: LeaderboardData | null;
+  refreshTracker: () => Promise<TrackerSummary | null>;
+  refreshLeaderboard: () => Promise<LeaderboardData | null>;
+  updateReadingGoal: (dailyGoalMinutes: number) => Promise<void>;
+  logReadingSession: (minutes: number, bookId?: string | null) => Promise<number>;
+  logReviewShare: (platform: DraftPlatform, bookId?: string | null) => Promise<number>;
+  translateText: (params: {
+    text: string;
+    targetLanguageCode: string;
+    sourceLanguageCode?: string;
+    outputScript?: string;
+  }) => Promise<string>;
+  transliterateText: (params: {
+    text: string;
+    sourceLanguageCode: string;
+    targetLanguageCode: string;
+  }) => Promise<string>;
   recaps: Record<string, RecapData>;
   generateRecap: (bookId: string) => Promise<RecapData>;
   traits: UserMemoryTrait[];
   removeTrait: (traitId: string) => Promise<void>;
+  preferredGenres: string[];
+  setPreferredGenres: (genres: string[]) => void;
+  needsOnboarding: boolean;
+  completeOnboarding: () => void;
   lastIntake: IntakeTurnResult | null;
   submitIntakeTurn: (params: {
     text?: string;
@@ -152,7 +247,21 @@ export function MarginStoreProvider({ children }: { children: React.ReactNode })
   const [drafts, setDrafts] = useState<DraftVersion[]>([]);
   const [traits, setTraits] = useState<UserMemoryTrait[]>([]);
   const [recaps, setRecaps] = useState<Record<string, RecapData>>({});
+  const [tracker, setTracker] = useState<TrackerSummary | null>(null);
+  const [leaderboard, setLeaderboard] = useState<LeaderboardData | null>(null);
+  const [preferredGenres, setPreferredGenresState] = useState<string[]>([]);
+  const [needsOnboarding, setNeedsOnboarding] = useState(false);
   const [lastIntake, setLastIntake] = useState<IntakeTurnResult | null>(null);
+
+  const setPreferredGenres = useCallback((genres: string[]) => {
+    setPreferredGenresState(genres);
+    void writeLocalValue(GENRES_STORAGE_KEY, JSON.stringify(genres));
+  }, []);
+
+  const completeOnboarding = useCallback(() => {
+    setNeedsOnboarding(false);
+    void removeLocalValue(ONBOARDING_STORAGE_KEY);
+  }, []);
 
   const applyCountsToBooks = useCallback(
     (rawBooks: Book[], allNotes: BookMemoryNote[]) => {
@@ -192,11 +301,25 @@ export function MarginStoreProvider({ children }: { children: React.ReactNode })
         if (data.user) {
           setProfile(mapProfile(data.user));
         }
+        // Default to the most recently updated 'reading' book (Last Read Book)
+        const latestReading = [...mappedBooks]
+          .filter((b) => b.status === 'reading')
+          .sort((a, b) => {
+            const ta = a.updatedAt ? new Date(a.updatedAt).getTime() : 0;
+            const tb = b.updatedAt ? new Date(b.updatedAt).getTime() : 0;
+            return tb - ta;
+          })[0];
         setActiveBookId((prev) =>
           prev && mappedBooks.some((b) => b.id === prev)
             ? prev
-            : mappedBooks[0]?.id ?? null
+            : latestReading?.id ?? mappedBooks[0]?.id ?? null
         );
+        // Best-effort tracker refresh so Home header streak/points stay current
+        void fetchTrackerMeApi(authToken)
+          .then((res) => setTracker(mapTrackerSummary(res)))
+          .catch(() => {
+            // Non-blocking
+          });
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Failed to reach backend';
         setError(msg);
@@ -213,10 +336,26 @@ export function MarginStoreProvider({ children }: { children: React.ReactNode })
     let active = true;
     (async () => {
       try {
-        const [savedToken, savedEmail] = await Promise.all([
-          getSessionToken(),
-          getSessionEmail(),
-        ]);
+        const [savedToken, savedEmail, savedGenresRaw, savedOnboarding] =
+          await Promise.all([
+            getSessionToken(),
+            getSessionEmail(),
+            readLocalValue(GENRES_STORAGE_KEY),
+            readLocalValue(ONBOARDING_STORAGE_KEY),
+          ]);
+        if (active && savedGenresRaw) {
+          try {
+            const parsed = JSON.parse(savedGenresRaw);
+            if (Array.isArray(parsed)) {
+              setPreferredGenresState(parsed.filter((g) => typeof g === 'string'));
+            }
+          } catch {
+            // Ignore malformed local genres
+          }
+        }
+        if (active && savedOnboarding === '1') {
+          setNeedsOnboarding(true);
+        }
         if (savedToken && active) {
           setToken(savedToken);
           setUserEmail(savedEmail);
@@ -248,6 +387,8 @@ export function MarginStoreProvider({ children }: { children: React.ReactNode })
         setToken(res.access_token);
         setUserEmail(normalized);
         setProfile(mapProfile(res.user));
+        setNeedsOnboarding(true);
+        void writeLocalValue(ONBOARDING_STORAGE_KEY, '1');
         await hydrateWithToken(res.access_token);
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Sign-in failed';
@@ -289,6 +430,8 @@ export function MarginStoreProvider({ children }: { children: React.ReactNode })
         setToken(res.access_token);
         setUserEmail(normalized);
         setProfile(mapProfile(res.user));
+        setNeedsOnboarding(true);
+        void writeLocalValue(ONBOARDING_STORAGE_KEY, '1');
         await hydrateWithToken(res.access_token);
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Registration failed';
@@ -302,7 +445,11 @@ export function MarginStoreProvider({ children }: { children: React.ReactNode })
   );
 
   const signOut = useCallback(async () => {
-    await clearSessionToken();
+    await Promise.all([
+      clearSessionToken(),
+      removeLocalValue(GENRES_STORAGE_KEY),
+      removeLocalValue(ONBOARDING_STORAGE_KEY),
+    ]);
     setToken(null);
     setUserEmail(null);
     setProfile(null);
@@ -311,6 +458,10 @@ export function MarginStoreProvider({ children }: { children: React.ReactNode })
     setDrafts([]);
     setTraits([]);
     setRecaps({});
+    setTracker(null);
+    setLeaderboard(null);
+    setPreferredGenresState([]);
+    setNeedsOnboarding(false);
     setActiveBookId(null);
     setLastIntake(null);
     setError(null);
@@ -425,9 +576,43 @@ export function MarginStoreProvider({ children }: { children: React.ReactNode })
   );
 
   const generateDraft = useCallback(
-    async (bookId: string, platform: DraftPlatform) => {
+    async (
+      bookId: string,
+      platform: DraftPlatform,
+      reviewMode: ReviewMode = 'deep_editorial'
+    ) => {
       const authToken = requireToken();
-      const raw = await generateDraftApi(authToken, bookId, platform);
+      const raw = await generateDraftApi(authToken, bookId, platform, reviewMode);
+      const notesById = new Map(notes.map((n) => [n.id, n]));
+      const mapped = mapDraft(raw, notesById);
+      setDrafts((prev) =>
+        [...prev.filter((d) => d.id !== mapped.id), mapped].sort(
+          (a, b) => a.version - b.version
+        )
+      );
+      void fetchTrackerMeApi(authToken)
+        .then((res) => setTracker(mapTrackerSummary(res)))
+        .catch(() => {});
+      return mapped;
+    },
+    [requireToken, notes]
+  );
+
+  const addCommentRevision = useCallback(
+    async (
+      bookId: string,
+      platform: DraftPlatform,
+      comment: string,
+      targetParagraphId?: string | null,
+      reviewMode?: ReviewMode
+    ) => {
+      const authToken = requireToken();
+      const raw = await reviseDraftApi(authToken, bookId, {
+        comment,
+        target_paragraph_id: targetParagraphId ?? null,
+        platform,
+        review_mode: reviewMode,
+      });
       const notesById = new Map(notes.map((n) => [n.id, n]));
       const mapped = mapDraft(raw, notesById);
       setDrafts((prev) =>
@@ -440,29 +625,107 @@ export function MarginStoreProvider({ children }: { children: React.ReactNode })
     [requireToken, notes]
   );
 
-  const addCommentRevision = useCallback(
-    async (
-      bookId: string,
-      platform: DraftPlatform,
-      comment: string,
-      targetParagraphId?: string | null
-    ) => {
+  const suggestBookRating = useCallback(
+    async (bookId: string) => {
       const authToken = requireToken();
-      const raw = await reviseDraftApi(authToken, bookId, {
-        comment,
-        target_paragraph_id: targetParagraphId ?? null,
+      const raw = await suggestBookRatingApi(authToken, bookId);
+      return mapSuggestedRating(raw);
+    },
+    [requireToken]
+  );
+
+  const refreshTracker = useCallback(async () => {
+    if (!token) return null;
+    const raw = await fetchTrackerMeApi(token);
+    const mapped = mapTrackerSummary(raw);
+    setTracker(mapped);
+    return mapped;
+  }, [token]);
+
+  const refreshLeaderboard = useCallback(async () => {
+    if (!token) return null;
+    const raw = await fetchLeaderboardApi(token);
+    const mapped = mapLeaderboard(raw);
+    setLeaderboard(mapped);
+    return mapped;
+  }, [token]);
+
+  const updateReadingGoal = useCallback(
+    async (dailyGoalMinutes: number) => {
+      const authToken = requireToken();
+      const updated = mapProfile(await patchTrackerGoalApi(authToken, dailyGoalMinutes));
+      setProfile(updated);
+      setTracker((prev) => (prev ? { ...prev, dailyGoalMinutes } : prev));
+    },
+    [requireToken]
+  );
+
+  const logReadingSession = useCallback(
+    async (minutes: number, bookId?: string | null) => {
+      const authToken = requireToken();
+      const log = await logReadingSessionApi(authToken, {
+        book_id: bookId ?? null,
+        minutes,
+      });
+      await refreshTracker();
+      return log.points;
+    },
+    [requireToken, refreshTracker]
+  );
+
+  const logReviewShare = useCallback(
+    async (platform: DraftPlatform, bookId?: string | null) => {
+      const authToken = requireToken();
+      const log = await logReviewShareApi(authToken, {
+        book_id: bookId ?? null,
         platform,
       });
-      const notesById = new Map(notes.map((n) => [n.id, n]));
-      const mapped = mapDraft(raw, notesById);
-      setDrafts((prev) =>
-        [...prev.filter((d) => d.id !== mapped.id), mapped].sort(
-          (a, b) => a.version - b.version
-        )
-      );
-      return mapped;
+      if (bookId) {
+        setBooks((prev) =>
+          prev.map((b) => (b.id === bookId ? { ...b, posted: true } : b))
+        );
+      }
+      await refreshTracker();
+      return log.points;
     },
-    [requireToken, notes]
+    [requireToken, refreshTracker]
+  );
+
+  const translateText = useCallback(
+    async (params: {
+      text: string;
+      targetLanguageCode: string;
+      sourceLanguageCode?: string;
+      outputScript?: string;
+    }) => {
+      const authToken = requireToken();
+      const res = await translateTextApi(authToken, {
+        text: params.text,
+        target_language_code: params.targetLanguageCode,
+        source_language_code: params.sourceLanguageCode ?? 'auto',
+        output_script: params.outputScript,
+      });
+      void refreshTracker();
+      return res.translated_text;
+    },
+    [requireToken, refreshTracker]
+  );
+
+  const transliterateText = useCallback(
+    async (params: {
+      text: string;
+      sourceLanguageCode: string;
+      targetLanguageCode: string;
+    }) => {
+      const authToken = requireToken();
+      const res = await transliterateTextApi(authToken, {
+        text: params.text,
+        source_language_code: params.sourceLanguageCode,
+        target_language_code: params.targetLanguageCode,
+      });
+      return res.transliterated_text;
+    },
+    [requireToken]
   );
 
   const generateRecap = useCallback(
@@ -582,10 +845,24 @@ export function MarginStoreProvider({ children }: { children: React.ReactNode })
           .sort((a, b) => a.version - b.version),
       generateDraft,
       addCommentRevision,
+      suggestBookRating,
+      tracker,
+      leaderboard,
+      refreshTracker,
+      refreshLeaderboard,
+      updateReadingGoal,
+      logReadingSession,
+      logReviewShare,
+      translateText,
+      transliterateText,
       recaps,
       generateRecap,
       traits,
       removeTrait,
+      preferredGenres,
+      setPreferredGenres,
+      needsOnboarding,
+      completeOnboarding,
       lastIntake,
       submitIntakeTurn,
     }),
@@ -610,10 +887,24 @@ export function MarginStoreProvider({ children }: { children: React.ReactNode })
       drafts,
       generateDraft,
       addCommentRevision,
+      suggestBookRating,
+      tracker,
+      leaderboard,
+      refreshTracker,
+      refreshLeaderboard,
+      updateReadingGoal,
+      logReadingSession,
+      logReviewShare,
+      translateText,
+      transliterateText,
       recaps,
       generateRecap,
       traits,
       removeTrait,
+      preferredGenres,
+      setPreferredGenres,
+      needsOnboarding,
+      completeOnboarding,
       lastIntake,
       submitIntakeTurn,
     ]

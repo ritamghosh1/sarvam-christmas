@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.drafter import generate_draft as run_generate_draft
 from app.agents.drafter import revise_draft as run_revise_draft
+from app.agents.drafter import suggest_book_rating as run_suggest_book_rating
 from app.agents.intake import run_intake_turn
 from app.agents.memory import (
     normalize_tags,
@@ -39,6 +40,7 @@ from app.config import get_settings
 from app.db import get_db
 from app.models import Book, BookMemory, DraftVersion, User, UserMemory
 from app.schemas import (
+    ActivityLogOut,
     AuthResponse,
     BookMemoryOut,
     BookMemoryPatch,
@@ -49,11 +51,23 @@ from app.schemas import (
     DevLoginResponse,
     DraftVersionOut,
     GenerateDraftRequest,
+    IdentifyLanguageRequest,
+    IdentifyLanguageResponse,
     IntakeTurnResponse,
+    LeaderboardOut,
     LoginRequest,
+    LogSessionRequest,
+    LogShareRequest,
     RecapResponse,
     RegisterRequest,
     ReviseDraftRequest,
+    SuggestRatingOut,
+    TrackerGoalPatch,
+    TrackerSummaryOut,
+    TranslateRequest,
+    TranslateResponse,
+    TransliterateRequest,
+    TransliterateResponse,
     UserMemoryOut,
     UserProfileOut,
     UserProfilePatch,
@@ -61,10 +75,14 @@ from app.schemas import (
 from app.services.sarvam import (
     SARVAM_LANGUAGES,
     default_voice_for_language,
+    identify_language,
     synthesize_speech,
     transcribe_audio,
+    translate_text,
+    transliterate_text,
     tts_lang_for_preference,
 )
+from app.services.tracker import get_leaderboard, get_tracker_summary, record_activity
 from app.tracing import (
     get_recent_trace_events,
     init_tracing,
@@ -383,6 +401,11 @@ async def _build_user_profile(db: AsyncSession, user_id: UUID) -> UserProfileOut
         preferred_language=getattr(user, "preferred_language", None) or "en-IN",
         preferred_voice=getattr(user, "preferred_voice", None) or "ishita_enhi_companion",
         auto_speak_replies=bool(getattr(user, "auto_speak_replies", True)),
+        daily_goal_minutes=int(getattr(user, "daily_goal_minutes", 15) or 15),
+        current_streak=int(getattr(user, "current_streak", 0) or 0),
+        longest_streak=int(getattr(user, "longest_streak", 0) or 0),
+        total_points=int(getattr(user, "total_points", 0) or 0),
+        languages_used=list(getattr(user, "languages_used", None) or []),
         books_read=books_read,
         books_reading=books_reading,
         notes_count=notes_count,
@@ -622,6 +645,13 @@ async def intake_turn(
             if m["text"].strip()
         )
 
+        if audio is None and pref_lang == "unknown" and utterance:
+            try:
+                lid = await identify_language(utterance)
+                detected_lang = lid.get("language_code") or None
+            except Exception as exc:  # noqa: BLE001 - best-effort LID for typed text
+                trace_logger.debug("LID skipped for typed intake: %s", exc)
+
         result = await run_intake_turn(
             db=db,
             user_id=user_id,
@@ -635,6 +665,17 @@ async def intake_turn(
         )
 
         if result.created_note_id is not None:
+            try:
+                await record_activity(
+                    db=db,
+                    user_id=user_id,
+                    activity_type="thought",
+                    book_id=result.active_book.id if result.active_book else active_book_id,
+                    language_code=result.detected_lang or detected_lang or pref_lang,
+                )
+            except Exception as exc:  # noqa: BLE001 - never block note capture on tracker write
+                trace_logger.warning("Tracker thought record skipped: %s", exc)
+
             background_tasks.add_task(
                 run_memory_router_background,
                 note_id=result.created_note_id,
@@ -683,12 +724,25 @@ async def patch_book(
             detail="Book not found",
         )
 
+    prev_status = book.status
     updates = body.model_dump(exclude_unset=True)
     for field_name, value in updates.items():
         setattr(book, field_name, value)
 
     await db.commit()
     await db.refresh(book)
+
+    if prev_status != "finished" and book.status == "finished":
+        try:
+            await record_activity(
+                db=db,
+                user_id=user_id,
+                activity_type="book_finished",
+                book_id=book.id,
+            )
+        except Exception as exc:  # noqa: BLE001
+            trace_logger.warning("Tracker book_finished record skipped: %s", exc)
+
     return BookOut.model_validate(book)
 
 
@@ -860,6 +914,7 @@ async def generate_draft(
                 user_id=user_id,
                 book_id=book_id,
                 platform=body.platform,
+                review_mode=body.review_mode,
             )
         except LookupError as exc:
             raise HTTPException(
@@ -871,6 +926,17 @@ async def generate_draft(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail=str(exc),
             ) from exc
+
+        try:
+            await record_activity(
+                db=db,
+                user_id=user_id,
+                activity_type="review_drafted",
+                book_id=book_id,
+                platform=body.platform,
+            )
+        except Exception as exc:  # noqa: BLE001
+            trace_logger.warning("Tracker review_drafted record skipped: %s", exc)
 
         book_row = (
             await db.execute(select(Book.current_chapter).where(Book.id == book_id))
@@ -906,6 +972,7 @@ async def revise_draft(
                 comment=body.comment,
                 target_paragraph_id=body.target_paragraph_id,
                 platform=body.platform,
+                review_mode=body.review_mode,
             )
         except LookupError as exc:
             raise HTTPException(
@@ -966,3 +1033,224 @@ async def delete_user_memory(
         )
     trait.active = False
     await db.commit()
+
+
+# ---------------------------------------------------------------------------
+# M6: AI Grounded Rating, Tracker, Leaderboard & Sarvam Text Intelligence APIs
+# ---------------------------------------------------------------------------
+
+
+@app.post("/v1/books/{book_id}/suggest-rating", response_model=SuggestRatingOut)
+async def suggest_rating(
+    book_id: UUID,
+    user_id: UUID = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """Generate a grounded 0.5–5.0 star rating strictly from the reader's staged notes."""
+    try:
+        data = await run_suggest_book_rating(db=db, user_id=user_id, book_id=book_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
+        ) from exc
+    return SuggestRatingOut(**data)
+
+
+@app.get("/v1/tracker/me", response_model=TrackerSummaryOut)
+async def tracker_me(
+    user_id: UUID = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """Fetch authenticated reader's streak, daily goal, points breakdown & recent activity."""
+    try:
+        data = await get_tracker_summary(db=db, user_id=user_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    return TrackerSummaryOut(**data)
+
+
+@app.patch("/v1/tracker/goal", response_model=UserProfileOut)
+async def tracker_update_goal(
+    body: TrackerGoalPatch,
+    user_id: UUID = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """Update the reader's daily reading goal (minutes)."""
+    user = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
+    if user is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    user.daily_goal_minutes = body.daily_goal_minutes
+    await db.commit()
+    profile = await _build_user_profile(db, user_id)
+    assert profile is not None
+    return profile
+
+
+@app.post("/v1/tracker/session", response_model=ActivityLogOut)
+async def tracker_log_session(
+    body: LogSessionRequest,
+    user_id: UUID = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """Log a timed reading session (awards +5 pts for sessions >= 5 min + daily streak)."""
+    if body.book_id is not None:
+        book = (
+            await db.execute(
+                select(Book).where(Book.id == body.book_id, Book.user_id == user_id)
+            )
+        ).scalar_one_or_none()
+        if book is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Book not found")
+    log = await record_activity(
+        db=db,
+        user_id=user_id,
+        activity_type="reading_session",
+        book_id=body.book_id,
+        minutes=body.minutes,
+    )
+    return ActivityLogOut(
+        id=log.id,
+        activity_type=log.activity_type,
+        book_id=log.book_id,
+        platform=log.platform,
+        language_code=log.language_code,
+        minutes=log.minutes,
+        points=log.points,
+        created_at=log.created_at,
+    )
+
+
+@app.post("/v1/tracker/share", response_model=ActivityLogOut)
+async def tracker_log_share(
+    body: LogShareRequest,
+    user_id: UUID = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """Record a social share (X/Twitter, Letterboxd, LinkedIn) — +4 pts, max 5/day IST."""
+    if body.book_id is not None:
+        book = (
+            await db.execute(
+                select(Book).where(Book.id == body.book_id, Book.user_id == user_id)
+            )
+        ).scalar_one_or_none()
+        if book is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Book not found")
+        book.posted = True
+        await db.commit()
+    log = await record_activity(
+        db=db,
+        user_id=user_id,
+        activity_type="review_shared",
+        book_id=body.book_id,
+        platform=body.platform,
+    )
+    return ActivityLogOut(
+        id=log.id,
+        activity_type=log.activity_type,
+        book_id=log.book_id,
+        platform=log.platform,
+        language_code=log.language_code,
+        minutes=log.minutes,
+        points=log.points,
+        created_at=log.created_at,
+    )
+
+
+@app.get("/v1/leaderboard", response_model=LeaderboardOut)
+async def leaderboard(
+    limit: int = 25,
+    user_id: UUID = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """Return global reader leaderboard ranked by points DESC, created_at ASC."""
+    data = await get_leaderboard(db=db, current_user_id=user_id, limit=limit)
+    return LeaderboardOut(**data)
+
+
+@app.post("/v1/sarvam/translate", response_model=TranslateResponse)
+async def sarvam_translate(
+    body: TranslateRequest,
+    user_id: UUID = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """Translate text across Indian languages using Sarvam `text.translate`."""
+    try:
+        res = await translate_text(
+            body.text,
+            source_language_code=body.source_language_code,
+            target_language_code=body.target_language_code,
+            mode=body.mode,
+            output_script=body.output_script,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
+        ) from exc
+    except Exception as exc:
+        trace_logger.error("Sarvam translate failed: %s: %s", type(exc).__name__, exc)
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Translation failed: {exc}",
+        ) from exc
+
+    try:
+        await record_activity(
+            db=db,
+            user_id=user_id,
+            activity_type="translation",
+            language_code=body.target_language_code,
+        )
+    except Exception as exc:  # noqa: BLE001
+        trace_logger.warning("Tracker translation record skipped: %s", exc)
+
+    return TranslateResponse(**res)
+
+
+@app.post("/v1/sarvam/transliterate", response_model=TransliterateResponse)
+async def sarvam_transliterate(
+    body: TransliterateRequest,
+    user_id: UUID = Depends(get_current_user_id),
+):
+    """Transliterate text between Roman and Indic scripts using Sarvam `text.transliterate`."""
+    _ = user_id
+    try:
+        res = await transliterate_text(
+            body.text,
+            source_language_code=body.source_language_code,
+            target_language_code=body.target_language_code,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
+        ) from exc
+    except Exception as exc:
+        trace_logger.error("Sarvam transliterate failed: %s: %s", type(exc).__name__, exc)
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Transliteration failed: {exc}",
+        ) from exc
+    return TransliterateResponse(**res)
+
+
+@app.post("/v1/sarvam/identify-language", response_model=IdentifyLanguageResponse)
+async def sarvam_identify_language(
+    body: IdentifyLanguageRequest,
+    user_id: UUID = Depends(get_current_user_id),
+):
+    """Identify Indian language & script code using Sarvam `text.identify_language`."""
+    _ = user_id
+    try:
+        res = await identify_language(body.text)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
+        ) from exc
+    except Exception as exc:
+        trace_logger.error("Sarvam identify_language failed: %s: %s", type(exc).__name__, exc)
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Language detection failed: {exc}",
+        ) from exc
+    return IdentifyLanguageResponse(**res)

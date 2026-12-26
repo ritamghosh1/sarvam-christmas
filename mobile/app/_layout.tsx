@@ -20,7 +20,6 @@ import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect } from 'react';
-import { Platform, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { MarginStoreProvider } from '../lib/store';
@@ -59,6 +58,7 @@ export default function RootLayout() {
       }}
     >
       <Stack.Screen name="index" />
+      <Stack.Screen name="onboarding" options={{ animation: 'fade' }} />
       <Stack.Screen
         name="select-book"
         options={{ presentation: 'modal', animation: 'slide_from_bottom' }}
@@ -78,6 +78,7 @@ export default function RootLayout() {
       <Stack.Screen name="stage/[bookId]" />
       <Stack.Screen name="draft/[bookId]" />
       <Stack.Screen name="shelf" />
+      <Stack.Screen name="tracker" />
       <Stack.Screen name="profile" />
     </Stack>
   );
@@ -87,37 +88,7 @@ export default function RootLayout() {
       <SafeAreaProvider>
         <MarginStoreProvider>
           <StatusBar style="dark" />
-          {Platform.OS === 'web' ? (
-            <View
-              style={{
-                flex: 1,
-                backgroundColor: '#EFE8DC',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <View
-                style={{
-                  flex: 1,
-                  width: '100%',
-                  maxWidth: 440,
-                  backgroundColor: '#FAF4EB',
-                  borderLeftWidth: 1,
-                  borderRightWidth: 1,
-                  borderColor: '#DFD9D0',
-                  overflow: 'hidden',
-                  shadowColor: '#172726',
-                  shadowOpacity: 0.08,
-                  shadowRadius: 24,
-                  shadowOffset: { width: 0, height: 8 },
-                }}
-              >
-                {stack}
-              </View>
-            </View>
-          ) : (
-            stack
-          )}
+          {stack}
         </MarginStoreProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

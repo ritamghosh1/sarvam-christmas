@@ -10,6 +10,10 @@ import {
   DraftVersion,
   IntakeTurnResult,
   IntakeUpdate,
+  LeaderboardData,
+  ReviewMode,
+  SuggestedRating,
+  TrackerSummary,
   UserMemoryCategory,
   UserMemoryTrait,
   UserProfile,
@@ -162,6 +166,7 @@ export interface ApiDraftVersion {
   book_id: string;
   version: number;
   platform: DraftPlatform;
+  review_mode?: ReviewMode;
   paragraphs: { id: string; text: string; source_note_ids: string[] }[];
   critic_report: { passed: boolean; violations: string[] } | null;
   parent_comment: string | null;
@@ -179,10 +184,68 @@ export interface ApiUserProfile {
   preferred_language: string;
   preferred_voice: string;
   auto_speak_replies: boolean;
+  daily_goal_minutes?: number;
+  current_streak?: number;
+  longest_streak?: number;
+  total_points?: number;
+  languages_used?: string[];
   books_read: number;
   books_reading: number;
   notes_count: number;
   created_at: string | null;
+}
+
+export interface ApiSuggestRating {
+  book_id: string;
+  suggested_rating: number;
+  rationale: string;
+  highlights: string[];
+  grounded_note_count: number;
+}
+
+export interface ApiActivityLog {
+  id: string;
+  activity_type: string;
+  book_id: string | null;
+  platform: string | null;
+  language_code: string | null;
+  minutes: number;
+  points: number;
+  created_at: string | null;
+}
+
+export interface ApiTrackerSummary {
+  current_streak: number;
+  longest_streak: number;
+  daily_goal_minutes: number;
+  today_minutes: number;
+  total_points: number;
+  streak_points: number;
+  reading_points: number;
+  share_points: number;
+  language_points: number;
+  shares_today: number;
+  shares_daily_limit: number;
+  languages_used: string[];
+  books_read: number;
+  thoughts_count: number;
+  recent_activities: ApiActivityLog[];
+}
+
+export interface ApiLeaderboard {
+  total_readers: number;
+  current_user_rank: number | null;
+  entries: {
+    rank: number;
+    user_id: string;
+    display_name: string;
+    current_streak: number;
+    books_read: number;
+    thoughts_count: number;
+    languages_count: number;
+    total_points: number;
+    is_current_user: boolean;
+  }[];
 }
 
 export interface ApiBootstrap {
@@ -356,6 +419,7 @@ export function mapDraft(
     bookId: raw.book_id,
     version: raw.version,
     platform: raw.platform,
+    reviewMode: raw.review_mode ?? 'deep_editorial',
     paragraphs,
     criticPassed: raw.critic_report?.passed ?? true,
     criticViolations: violations,
@@ -377,9 +441,71 @@ export function mapProfile(raw: ApiUserProfile): UserProfile {
     preferredLanguage: raw.preferred_language || 'en-IN',
     preferredVoice: raw.preferred_voice || 'ishita_enhi_companion',
     autoSpeakReplies: raw.auto_speak_replies ?? true,
+    dailyGoalMinutes: raw.daily_goal_minutes ?? 15,
+    currentStreak: raw.current_streak ?? 0,
+    longestStreak: raw.longest_streak ?? 0,
+    totalPoints: raw.total_points ?? 0,
+    languagesUsed: raw.languages_used ?? [],
     booksRead: raw.books_read ?? 0,
     booksReading: raw.books_reading ?? 0,
     notesCount: raw.notes_count ?? 0,
+  };
+}
+
+export function mapTrackerSummary(raw: ApiTrackerSummary): TrackerSummary {
+  return {
+    currentStreak: raw.current_streak ?? 0,
+    longestStreak: raw.longest_streak ?? 0,
+    dailyGoalMinutes: raw.daily_goal_minutes ?? 15,
+    todayMinutes: raw.today_minutes ?? 0,
+    totalPoints: raw.total_points ?? 0,
+    streakPoints: raw.streak_points ?? 0,
+    readingPoints: raw.reading_points ?? 0,
+    sharePoints: raw.share_points ?? 0,
+    languagePoints: raw.language_points ?? 0,
+    sharesToday: raw.shares_today ?? 0,
+    sharesDailyLimit: raw.shares_daily_limit ?? 5,
+    languagesUsed: raw.languages_used ?? [],
+    booksRead: raw.books_read ?? 0,
+    thoughtsCount: raw.thoughts_count ?? 0,
+    recentActivities: (raw.recent_activities ?? []).map((a) => ({
+      id: a.id,
+      activityType: a.activity_type,
+      bookId: a.book_id,
+      platform: a.platform,
+      languageCode: a.language_code,
+      minutes: a.minutes ?? 0,
+      points: a.points ?? 0,
+      createdAt: a.created_at,
+    })),
+  };
+}
+
+export function mapLeaderboard(raw: ApiLeaderboard): LeaderboardData {
+  return {
+    totalReaders: raw.total_readers ?? 0,
+    currentUserRank: raw.current_user_rank ?? null,
+    entries: (raw.entries ?? []).map((e) => ({
+      rank: e.rank,
+      userId: e.user_id,
+      displayName: e.display_name,
+      currentStreak: e.current_streak ?? 0,
+      booksRead: e.books_read ?? 0,
+      thoughtsCount: e.thoughts_count ?? 0,
+      languagesCount: e.languages_count ?? 0,
+      totalPoints: e.total_points ?? 0,
+      isCurrentUser: Boolean(e.is_current_user),
+    })),
+  };
+}
+
+export function mapSuggestedRating(raw: ApiSuggestRating): SuggestedRating {
+  return {
+    bookId: raw.book_id,
+    suggestedRating: raw.suggested_rating,
+    rationale: raw.rationale,
+    highlights: raw.highlights ?? [],
+    groundedNoteCount: raw.grounded_note_count ?? 0,
   };
 }
 
@@ -644,12 +770,13 @@ export function generateRecapApi(token: string, bookId: string) {
 export function generateDraftApi(
   token: string,
   bookId: string,
-  platform: DraftPlatform
+  platform: DraftPlatform,
+  reviewMode: ReviewMode = 'deep_editorial'
 ) {
   return apiFetch<ApiDraftVersion>(`/v1/books/${bookId}/drafts`, {
     method: 'POST',
     token,
-    body: JSON.stringify({ platform }),
+    body: JSON.stringify({ platform, review_mode: reviewMode }),
   });
 }
 
@@ -660,6 +787,7 @@ export function reviseDraftApi(
     comment: string;
     target_paragraph_id?: string | null;
     platform?: DraftPlatform;
+    review_mode?: ReviewMode;
   }
 ) {
   return apiFetch<ApiDraftVersion>(`/v1/books/${bookId}/drafts/revise`, {
@@ -673,5 +801,102 @@ export function deleteUserMemoryApi(token: string, traitId: string) {
   return apiFetch<void>(`/v1/memory/user/${traitId}`, {
     method: 'DELETE',
     token,
+  });
+}
+
+export function suggestBookRatingApi(token: string, bookId: string) {
+  return apiFetch<ApiSuggestRating>(`/v1/books/${bookId}/suggest-rating`, {
+    method: 'POST',
+    token,
+  });
+}
+
+export function fetchTrackerMeApi(token: string) {
+  return apiFetch<ApiTrackerSummary>('/v1/tracker/me', { token });
+}
+
+export function patchTrackerGoalApi(token: string, dailyGoalMinutes: number) {
+  return apiFetch<ApiUserProfile>('/v1/tracker/goal', {
+    method: 'PATCH',
+    token,
+    body: JSON.stringify({ daily_goal_minutes: dailyGoalMinutes }),
+  });
+}
+
+export function logReadingSessionApi(
+  token: string,
+  payload: { book_id?: string | null; minutes: number }
+) {
+  return apiFetch<ApiActivityLog>('/v1/tracker/session', {
+    method: 'POST',
+    token,
+    body: JSON.stringify(payload),
+  });
+}
+
+export function logReviewShareApi(
+  token: string,
+  payload: { book_id?: string | null; platform: DraftPlatform }
+) {
+  return apiFetch<ApiActivityLog>('/v1/tracker/share', {
+    method: 'POST',
+    token,
+    body: JSON.stringify(payload),
+  });
+}
+
+export function fetchLeaderboardApi(token: string, limit = 25) {
+  return apiFetch<ApiLeaderboard>(`/v1/leaderboard?limit=${limit}`, { token });
+}
+
+export function translateTextApi(
+  token: string,
+  payload: {
+    text: string;
+    source_language_code?: string;
+    target_language_code: string;
+    mode?: string;
+    output_script?: string;
+  }
+) {
+  return apiFetch<{
+    translated_text: string;
+    source_language_code: string;
+    target_language_code: string;
+    model: string;
+  }>('/v1/sarvam/translate', {
+    method: 'POST',
+    token,
+    body: JSON.stringify(payload),
+  });
+}
+
+export function transliterateTextApi(
+  token: string,
+  payload: {
+    text: string;
+    source_language_code: string;
+    target_language_code: string;
+  }
+) {
+  return apiFetch<{
+    transliterated_text: string;
+    source_language_code: string;
+    target_language_code: string;
+  }>('/v1/sarvam/transliterate', {
+    method: 'POST',
+    token,
+    body: JSON.stringify(payload),
+  });
+}
+
+export function identifyLanguageApi(token: string, text: string) {
+  return apiFetch<{
+    language_code: string | null;
+    script_code: string | null;
+  }>('/v1/sarvam/identify-language', {
+    method: 'POST',
+    token,
+    body: JSON.stringify({ text }),
   });
 }
