@@ -39,6 +39,9 @@ MODELS = {
     "drafter": "glm5.3",
     "critic": "deepseekv4.1-flash-1214",
     "tts": "bulbul:v4-flash",
+    "translate": "sarvam-translate:v1",
+    "transliterate": "transliterate",
+    "identify_language": "lid",
 }
 
 MAX_AUDIO_DURATION_SEC = 45.0
@@ -646,3 +649,129 @@ async def synthesize_speech(
             latency_ms=latency_ms,
             char_count=len(payload_text),
         )
+
+
+async def translate_text(
+    text: str,
+    *,
+    source_language_code: str = "auto",
+    target_language_code: str = "hi-IN",
+    mode: str = "formal",
+    output_script: str | None = None,
+) -> dict[str, Any]:
+    """Translate text across Indian languages via Sarvam `text.translate`."""
+    cleaned = text.strip()
+    if not cleaned:
+        raise ValueError("Cannot translate empty text")
+
+    src = source_language_code.strip() if source_language_code else "auto"
+    if src == "unknown":
+        src = "auto"
+    tgt = target_language_code.strip() if target_language_code else "hi-IN"
+    if tgt not in SARVAM_LANGUAGES or tgt == "unknown":
+        raise ValueError(f"Unsupported target language: {target_language_code}")
+
+    started = time.perf_counter()
+    with start_span(
+        "sarvam.translate",
+        attributes={
+            "translate.source_lang": src,
+            "translate.target_lang": tgt,
+            "translate.mode": mode,
+            "translate.char_count": len(cleaned),
+        },
+    ) as span:
+        client = _get_sarvam_client()
+        kwargs: dict[str, Any] = {
+            "input": cleaned[:2000],
+            "source_language_code": src,
+            "target_language_code": tgt,
+            "mode": mode,
+            "model": MODELS["translate"],
+        }
+        if output_script:
+            kwargs["output_script"] = output_script
+        response = await client.text.translate(**kwargs)
+        translated = (getattr(response, "translated_text", "") or "").strip()
+        detected = getattr(response, "source_language_code", None) or src
+        latency_ms = int((time.perf_counter() - started) * 1000)
+        set_span_attributes(span, {"translate.latency_ms": latency_ms})
+        return {
+            "translated_text": translated,
+            "source_language_code": detected,
+            "target_language_code": tgt,
+            "model": MODELS["translate"],
+        }
+
+
+async def transliterate_text(
+    text: str,
+    *,
+    source_language_code: str = "en-IN",
+    target_language_code: str = "hi-IN",
+) -> dict[str, Any]:
+    """Transliterate text between Roman and Indic scripts via Sarvam `text.transliterate`."""
+    cleaned = text.strip()
+    if not cleaned:
+        raise ValueError("Cannot transliterate empty text")
+
+    src = source_language_code.strip() if source_language_code else "auto"
+    if src == "unknown":
+        src = "auto"
+    tgt = target_language_code.strip() if target_language_code else "hi-IN"
+    if tgt not in TTS_SUPPORTED_LANGUAGES:
+        raise ValueError(f"Transliteration not supported for language: {target_language_code}")
+
+    started = time.perf_counter()
+    with start_span(
+        "sarvam.transliterate",
+        attributes={
+            "transliterate.source_lang": src,
+            "transliterate.target_lang": tgt,
+            "transliterate.char_count": len(cleaned),
+        },
+    ) as span:
+        client = _get_sarvam_client()
+        response = await client.text.transliterate(
+            input=cleaned[:1000],
+            source_language_code=src,
+            target_language_code=tgt,
+        )
+        out_text = (getattr(response, "transliterated_text", "") or "").strip()
+        latency_ms = int((time.perf_counter() - started) * 1000)
+        set_span_attributes(span, {"transliterate.latency_ms": latency_ms})
+        return {
+            "transliterated_text": out_text,
+            "source_language_code": src,
+            "target_language_code": tgt,
+        }
+
+
+async def identify_language(text: str) -> dict[str, Any]:
+    """Detect language and script code of typed text via Sarvam `text.identify_language`."""
+    cleaned = text.strip()
+    if not cleaned:
+        raise ValueError("Cannot identify language of empty text")
+
+    started = time.perf_counter()
+    with start_span(
+        "sarvam.identify_language",
+        attributes={"lid.char_count": len(cleaned)},
+    ) as span:
+        client = _get_sarvam_client()
+        response = await client.text.identify_language(input=cleaned[:1000])
+        lang_code = getattr(response, "language_code", None)
+        script_code = getattr(response, "script_code", None)
+        latency_ms = int((time.perf_counter() - started) * 1000)
+        set_span_attributes(
+            span,
+            {
+                "lid.language_code": lang_code or "unknown",
+                "lid.script_code": script_code or "unknown",
+                "lid.latency_ms": latency_ms,
+            },
+        )
+        return {
+            "language_code": lang_code,
+            "script_code": script_code,
+        }

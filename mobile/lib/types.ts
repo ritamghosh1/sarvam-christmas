@@ -1,6 +1,7 @@
 export type BookStatus = 'reading' | 'finished';
 export type NoteTag = 'THEORY' | 'QUOTE' | 'REACTION' | 'CRITIQUE';
 export type DraftPlatform = 'letterboxd' | 'x_thread' | 'linkedin';
+export type ReviewMode = 'short_take' | 'deep_editorial';
 export type UserMemoryCategory = 'writing_voice' | 'reading_preference' | 'cross_book_anchor';
 
 export interface CoverPalette {
@@ -91,6 +92,7 @@ export interface DraftVersion {
   bookId: string;
   version: number;
   platform: DraftPlatform;
+  reviewMode: ReviewMode;
   paragraphs: DraftParagraph[];
   criticPassed: boolean;
   criticViolations: string[];
@@ -98,6 +100,61 @@ export interface DraftVersion {
   externalDetailsAdded: number;
   parentComment?: string | null;
   targetParagraphId?: string | null;
+}
+
+export interface SuggestedRating {
+  bookId: string;
+  suggestedRating: number;
+  rationale: string;
+  highlights: string[];
+  groundedNoteCount: number;
+}
+
+export interface ActivityLogItem {
+  id: string;
+  activityType: string;
+  bookId: string | null;
+  platform: string | null;
+  languageCode: string | null;
+  minutes: number;
+  points: number;
+  createdAt: string | null;
+}
+
+export interface TrackerSummary {
+  currentStreak: number;
+  longestStreak: number;
+  dailyGoalMinutes: number;
+  todayMinutes: number;
+  totalPoints: number;
+  streakPoints: number;
+  readingPoints: number;
+  sharePoints: number;
+  languagePoints: number;
+  sharesToday: number;
+  sharesDailyLimit: number;
+  languagesUsed: string[];
+  booksRead: number;
+  thoughtsCount: number;
+  recentActivities: ActivityLogItem[];
+}
+
+export interface LeaderboardEntry {
+  rank: number;
+  userId: string;
+  displayName: string;
+  currentStreak: number;
+  booksRead: number;
+  thoughtsCount: number;
+  languagesCount: number;
+  totalPoints: number;
+  isCurrentUser: boolean;
+}
+
+export interface LeaderboardData {
+  totalReaders: number;
+  currentUserRank: number | null;
+  entries: LeaderboardEntry[];
 }
 
 export interface UserProfile {
@@ -110,6 +167,11 @@ export interface UserProfile {
   preferredLanguage: string;
   preferredVoice: string;
   autoSpeakReplies: boolean;
+  dailyGoalMinutes: number;
+  currentStreak: number;
+  longestStreak: number;
+  totalPoints: number;
+  languagesUsed: string[];
   booksRead: number;
   booksReading: number;
   notesCount: number;

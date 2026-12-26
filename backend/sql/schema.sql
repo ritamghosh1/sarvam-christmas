@@ -14,6 +14,12 @@ CREATE TABLE IF NOT EXISTS users (
   preferred_language TEXT DEFAULT 'en-IN' NOT NULL,
   preferred_voice TEXT DEFAULT 'ishita_enhi_companion' NOT NULL,
   auto_speak_replies BOOLEAN DEFAULT TRUE NOT NULL,
+  daily_goal_minutes INT DEFAULT 15 NOT NULL,
+  current_streak INT DEFAULT 0 NOT NULL,
+  longest_streak INT DEFAULT 0 NOT NULL,
+  last_active_date DATE,
+  total_points INT DEFAULT 0 NOT NULL,
+  languages_used TEXT[] DEFAULT '{}' NOT NULL,
   created_at TIMESTAMPTZ DEFAULT now()
 );
 
@@ -72,6 +78,7 @@ CREATE TABLE IF NOT EXISTS draft_versions (
   book_id UUID NOT NULL REFERENCES books(id) ON DELETE CASCADE,
   version INT NOT NULL,
   platform TEXT CHECK (platform IN ('letterboxd', 'x_thread', 'linkedin')),
+  review_mode TEXT CHECK (review_mode IN ('short_take', 'deep_editorial')) DEFAULT 'deep_editorial' NOT NULL,
   paragraphs JSONB NOT NULL,   -- [{ "id": "p1", "text": "...", "source_note_ids": ["uuid"] }]
   critic_report JSONB,         -- { "passed": bool, "violations": [...] }
   parent_comment TEXT,
@@ -81,3 +88,29 @@ CREATE TABLE IF NOT EXISTS draft_versions (
 
 CREATE INDEX IF NOT EXISTS idx_draft_versions_book_version
   ON draft_versions (book_id, version DESC);
+
+-- Reading tracker, streaks, social share & Sarvam multilingual scoring log
+CREATE TABLE IF NOT EXISTS reading_activity_logs (
+  id UUID PRIMARY KEY,
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  book_id UUID REFERENCES books(id) ON DELETE SET NULL,
+  activity_type TEXT CHECK (
+    activity_type IN (
+      'thought',
+      'chapter',
+      'book_finished',
+      'review_drafted',
+      'review_shared',
+      'translation',
+      'reading_session'
+    )
+  ) NOT NULL,
+  platform TEXT,
+  language_code TEXT,
+  minutes INT DEFAULT 0 NOT NULL,
+  points INT DEFAULT 0 NOT NULL,
+  created_at TIMESTAMPTZ DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_reading_activity_user_created
+  ON reading_activity_logs (user_id, created_at DESC);

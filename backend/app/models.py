@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 from uuid import UUID
 
@@ -6,6 +6,7 @@ from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     Float,
     ForeignKey,
@@ -35,6 +36,14 @@ class User(Base):
         Text, default="ishita_enhi_companion", nullable=False
     )
     auto_speak_replies: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    daily_goal_minutes: Mapped[int] = mapped_column(Integer, default=15, nullable=False)
+    current_streak: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    longest_streak: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    last_active_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    total_points: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    languages_used: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), default=list, nullable=False
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -43,6 +52,9 @@ class User(Base):
         back_populates="user", cascade="all, delete-orphan"
     )
     user_memories: Mapped[list["UserMemory"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
+    activity_logs: Mapped[list["ReadingActivityLog"]] = relationship(
         back_populates="user", cascade="all, delete-orphan"
     )
 
@@ -152,6 +164,10 @@ class DraftVersion(Base):
             "platform IN ('letterboxd', 'x_thread', 'linkedin')",
             name="ck_draft_versions_platform",
         ),
+        CheckConstraint(
+            "review_mode IN ('short_take', 'deep_editorial')",
+            name="ck_draft_versions_review_mode",
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
@@ -160,6 +176,9 @@ class DraftVersion(Base):
     )
     version: Mapped[int] = mapped_column(Integer, nullable=False)
     platform: Mapped[str] = mapped_column(Text, nullable=False)
+    review_mode: Mapped[str] = mapped_column(
+        Text, default="deep_editorial", nullable=False
+    )
     paragraphs: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False)
     critic_report: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     parent_comment: Mapped[str | None] = mapped_column(Text)
@@ -169,3 +188,34 @@ class DraftVersion(Base):
     )
 
     book: Mapped["Book"] = relationship(back_populates="drafts")
+
+
+class ReadingActivityLog(Base):
+    """Tracks reading sessions, thoughts, finished books, shares & Sarvam translations."""
+
+    __tablename__ = "reading_activity_logs"
+    __table_args__ = (
+        CheckConstraint(
+            "activity_type IN ('thought', 'chapter', 'book_finished', "
+            "'review_drafted', 'review_shared', 'translation', 'reading_session')",
+            name="ck_reading_activity_type",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    book_id: Mapped[UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("books.id", ondelete="SET NULL"), nullable=True
+    )
+    activity_type: Mapped[str] = mapped_column(Text, nullable=False)
+    platform: Mapped[str | None] = mapped_column(Text, nullable=True)
+    language_code: Mapped[str | None] = mapped_column(Text, nullable=True)
+    minutes: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    points: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+    user: Mapped["User"] = relationship(back_populates="activity_logs")

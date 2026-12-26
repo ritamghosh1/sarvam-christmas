@@ -1,9 +1,18 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { ArrowUp, CheckCircle2, Mic } from 'lucide-react-native';
+import {
+  ArrowUp,
+  Check,
+  CheckCircle2,
+  Globe,
+  Mic,
+  Share2,
+  Sparkles,
+} from 'lucide-react-native';
 import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
+  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -14,14 +23,37 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BackButton, HomeButton } from '../../components/BackButton';
 import { SourceChip } from '../../components/Badges';
+import {
+  AnimatedStarRating,
+  EditorialPress,
+  StaggeredEntrance,
+} from '../../components/Motion';
 import { ProfileButton } from '../../components/ProfileButton';
 import { useMarginStore } from '../../lib/store';
-import { DraftPlatform } from '../../lib/types';
+import {
+  DraftPlatform,
+  ReviewMode,
+  SuggestedRating,
+} from '../../lib/types';
 
 const PLATFORMS: { key: DraftPlatform; label: string }[] = [
   { key: 'letterboxd', label: 'Letterboxd Diary' },
   { key: 'x_thread', label: 'X Thread' },
   { key: 'linkedin', label: 'LinkedIn' },
+];
+
+const INDIC_LANGS: { code: string; short: string; label: string }[] = [
+  { code: 'orig', short: 'ORIG', label: 'Original' },
+  { code: 'hi-IN', short: 'HI', label: 'Hindi' },
+  { code: 'bn-IN', short: 'BN', label: 'Bengali' },
+  { code: 'ta-IN', short: 'TA', label: 'Tamil' },
+  { code: 'te-IN', short: 'TE', label: 'Telugu' },
+  { code: 'kn-IN', short: 'KN', label: 'Kannada' },
+  { code: 'ml-IN', short: 'ML', label: 'Malayalam' },
+  { code: 'mr-IN', short: 'MR', label: 'Marathi' },
+  { code: 'gu-IN', short: 'GU', label: 'Gujarati' },
+  { code: 'pa-IN', short: 'PA', label: 'Punjabi' },
+  { code: 'od-IN', short: 'OD', label: 'Odia' },
 ];
 
 export default function DraftReviewStudioScreen() {
@@ -33,6 +65,11 @@ export default function DraftReviewStudioScreen() {
     getDraftsForBook,
     generateDraft,
     addCommentRevision,
+    updateBook,
+    suggestBookRating,
+    logReviewShare,
+    translateText,
+    transliterateText,
   } = useMarginStore();
 
   const book = books.find((b) => b.id === bookId) ?? activeBook;
@@ -43,10 +80,26 @@ export default function DraftReviewStudioScreen() {
 
   const [selectedVersion, setSelectedVersion] = useState<number | null>(null);
   const [platform, setPlatform] = useState<DraftPlatform>('letterboxd');
+  const [reviewMode, setReviewMode] = useState<ReviewMode>('deep_editorial');
   const [targetParagraphId, setTargetParagraphId] = useState<string | null>(null);
   const [comment, setComment] = useState('');
   const [busy, setBusy] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
+
+  // 5-Star Rating + AI "Generate for You"
+  const [ratingBusy, setRatingBusy] = useState(false);
+  const [suggestedRating, setSuggestedRating] = useState<SuggestedRating | null>(null);
+  const [ratingSavedToast, setRatingSavedToast] = useState<string | null>(null);
+
+  // Sarvam Translate & Transliterate state
+  const [targetLang, setTargetLang] = useState<string>('orig');
+  const [translating, setTranslating] = useState(false);
+  const [translatedParas, setTranslatedParas] = useState<Record<string, string>>({});
+  const [scriptMode, setScriptMode] = useState<'native' | 'roman'>('native');
+
+  // Share & Points toast
+  const [shareToast, setShareToast] = useState<string | null>(null);
+  const [sharing, setSharing] = useState(false);
 
   const activeDraft =
     bookDrafts.find((d) => d.version === selectedVersion) ??
@@ -57,8 +110,11 @@ export default function DraftReviewStudioScreen() {
     if (!book) return;
     setBusy(true);
     setLocalError(null);
+    setTargetLang('orig');
+    setTranslatedParas({});
+    setScriptMode('native');
     try {
-      const created = await generateDraft(book.id, platform);
+      const created = await generateDraft(book.id, platform, reviewMode);
       setSelectedVersion(created.version);
     } catch (err) {
       setLocalError(err instanceof Error ? err.message : 'Failed to generate draft');
@@ -72,12 +128,15 @@ export default function DraftReviewStudioScreen() {
     if (!trimmed || !book || !activeDraft) return;
     setBusy(true);
     setLocalError(null);
+    setTargetLang('orig');
+    setTranslatedParas({});
     try {
       const revised = await addCommentRevision(
         book.id,
         platform,
         trimmed,
-        targetParagraphId
+        targetParagraphId,
+        reviewMode
       );
       setSelectedVersion(revised.version);
       setComment('');
@@ -88,6 +147,113 @@ export default function DraftReviewStudioScreen() {
     }
   };
 
+  const handleRateChange = async (val: number) => {
+    if (!book) return;
+    try {
+      await updateBook(book.id, { rating: val });
+      setRatingSavedToast(`Saved ${val}/5 ★`);
+      setTimeout(() => setRatingSavedToast(null), 2200);
+    } catch (err) {
+      setLocalError(err instanceof Error ? err.message : 'Could not save rating');
+    }
+  };
+
+  const handleSuggestRating = async () => {
+    if (!book || ratingBusy) return;
+    setRatingBusy(true);
+    setLocalError(null);
+    try {
+      const res = await suggestBookRating(book.id);
+      setSuggestedRating(res);
+    } catch (err) {
+      setLocalError(
+        err instanceof Error ? err.message : 'Need at least one staged note to suggest a rating'
+      );
+    } finally {
+      setRatingBusy(false);
+    }
+  };
+
+  const handleSelectLanguage = async (code: string) => {
+    setTargetLang(code);
+    setScriptMode('native');
+    setLocalError(null);
+    if (code === 'orig' || !activeDraft) {
+      setTranslatedParas({});
+      return;
+    }
+    setTranslating(true);
+    try {
+      const out: Record<string, string> = {};
+      for (const p of activeDraft.paragraphs) {
+        out[p.id] = await translateText({
+          text: p.text,
+          targetLanguageCode: code,
+        });
+      }
+      setTranslatedParas(out);
+    } catch (err) {
+      setLocalError(err instanceof Error ? err.message : 'Translation failed');
+      setTargetLang('orig');
+    } finally {
+      setTranslating(false);
+    }
+  };
+
+  const handleToggleScript = async () => {
+    if (!activeDraft || targetLang === 'orig' || translating) return;
+    setTranslating(true);
+    setLocalError(null);
+    try {
+      if (scriptMode === 'native') {
+        const out: Record<string, string> = {};
+        for (const p of activeDraft.paragraphs) {
+          const srcTxt = translatedParas[p.id] ?? p.text;
+          out[p.id] = await transliterateText({
+            text: srcTxt,
+            sourceLanguageCode: targetLang,
+            targetLanguageCode: 'en-IN',
+          });
+        }
+        setTranslatedParas(out);
+        setScriptMode('roman');
+      } else {
+        await handleSelectLanguage(targetLang);
+      }
+    } catch (err) {
+      setLocalError(err instanceof Error ? err.message : 'Transliteration failed');
+    } finally {
+      setTranslating(false);
+    }
+  };
+
+  const handleShare = async (sharePlatform: DraftPlatform) => {
+    if (!book || !activeDraft || sharing) return;
+    setSharing(true);
+    setShareToast(null);
+    try {
+      const firstLine = (translatedParas[activeDraft.paragraphs[0]?.id] ??
+        activeDraft.paragraphs[0]?.text ??
+        `Just reviewed ${book.title} on Theia!`).slice(0, 220);
+      const stars = book.rating ? ` (${book.rating}/5 ★)` : '';
+      const tweetText = `${book.title}${stars}\n\n${firstLine}\n\nvia Theia @SarvamAI`;
+      if (sharePlatform === 'x_thread') {
+        const url = `https://twitter.com/intent/tweet?text=${encodeURIComponent(tweetText)}`;
+        void Linking.openURL(url).catch(() => {});
+      }
+      const pts = await logReviewShare(sharePlatform, book.id);
+      setShareToast(
+        pts > 0
+          ? `Shared on ${sharePlatform === 'x_thread' ? 'X' : sharePlatform}! +${pts} pts`
+          : 'Shared! (Daily 5/5 share point cap reached)'
+      );
+    } catch (err) {
+      setLocalError(err instanceof Error ? err.message : 'Could not log share');
+    } finally {
+      setSharing(false);
+    }
+  };
+
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top', 'bottom']}>
       <KeyboardAvoidingView
@@ -95,7 +261,7 @@ export default function DraftReviewStudioScreen() {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         {/* Top Bar & Sub-bar */}
-        <View className="px-gutter-lg pt-gutter-md pb-gutter-md gap-gutter-md border-b border-line bg-surface">
+        <View className="px-gutter-lg pt-gutter-md pb-gutter-md gap-gutter-sm border-b border-line bg-surface">
           <View className="flex-row items-center justify-between gap-gutter-sm">
             <View className="flex-row items-center gap-gutter-sm flex-1">
               <BackButton
@@ -104,13 +270,16 @@ export default function DraftReviewStudioScreen() {
                 size={36}
                 label="Back to Staging Area"
               />
-              <Text className="font-headline text-headline-sm text-ink flex-1" numberOfLines={1}>
+              <Text
+                className="font-headline text-headline-sm text-ink flex-1"
+                numberOfLines={1}
+              >
                 {book?.shortTitle ?? book?.title ?? 'Book'} · Draft
               </Text>
             </View>
 
             <View className="flex-row items-center gap-gutter-xs">
-              <Pressable
+              <EditorialPress
                 onPress={handleGenerateDraft}
                 disabled={busy || !book}
                 className={`px-gutter-sm py-2 rounded-md ${
@@ -118,15 +287,45 @@ export default function DraftReviewStudioScreen() {
                 }`}
               >
                 <Text className="font-label text-label-sm text-on-terracotta">
-                  {activeDraft ? 'New' : 'v1'}
+                  {activeDraft ? 'New Draft' : 'Generate v1'}
                 </Text>
-              </Pressable>
+              </EditorialPress>
               <HomeButton size={34} surface="surface-2" />
               <ProfileButton size={34} />
             </View>
           </View>
 
-          {/* Version & Format Pills */}
+          {/* Two Review Modes Segmented Control (Short Take vs Deep Editorial) */}
+          <View className="flex-row bg-surface-2 p-1 rounded-lg border border-line">
+            {(
+              [
+                { key: 'short_take', label: 'Short Take (Quick)' },
+                { key: 'deep_editorial', label: 'Deep Editorial' },
+              ] as const
+            ).map((m) => {
+              const active = reviewMode === m.key;
+              return (
+                <EditorialPress
+                  key={m.key}
+                  onPress={() => setReviewMode(m.key)}
+                  style={{ flex: 1 }}
+                  className={`py-1.5 rounded-md items-center ${
+                    active ? 'bg-surface border border-line' : ''
+                  }`}
+                >
+                  <Text
+                    className={`font-label text-label-sm ${
+                      active ? 'text-primary' : 'text-ink-2'
+                    }`}
+                  >
+                    {m.label}
+                  </Text>
+                </EditorialPress>
+              );
+            })}
+          </View>
+
+          {/* Version & Platform Pills */}
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -139,7 +338,11 @@ export default function DraftReviewStudioScreen() {
                   return (
                     <Pressable
                       key={d.id}
-                      onPress={() => setSelectedVersion(d.version)}
+                      onPress={() => {
+                        setSelectedVersion(d.version);
+                        setTargetLang('orig');
+                        setTranslatedParas({});
+                      }}
                       className={`px-2.5 py-1 rounded-full ${
                         isActive ? 'bg-surface border border-line' : ''
                       }`}
@@ -186,6 +389,7 @@ export default function DraftReviewStudioScreen() {
             <View className="px-gutter-md py-2 rounded-DEFAULT bg-success-soft flex-row items-center gap-gutter-xs">
               <CheckCircle2 size={15} color="#1B5E37" strokeWidth={2.2} />
               <Text className="font-label text-[11px] text-on-success-soft flex-1">
+                {activeDraft.reviewMode === 'short_take' ? 'Short Take' : 'Deep Editorial'} ·{' '}
                 Grounded in {activeDraft.groundedNoteCount} of your notes ·{' '}
                 {activeDraft.criticPassed
                   ? '0 external plot details added'
@@ -201,12 +405,153 @@ export default function DraftReviewStudioScreen() {
           contentContainerClassName="p-gutter-lg gap-gutter-md"
           showsVerticalScrollIndicator={false}
         >
+          {/* 5-Star Rating + AI "Generate for You" Card */}
+          {book && (
+            <StaggeredEntrance delay={0}>
+              <View className="bg-surface border border-line rounded-xl p-gutter-md gap-gutter-sm">
+                <View className="flex-row items-center justify-between gap-2 flex-wrap">
+                  <View className="gap-1">
+                    <Text className="font-mono-bold text-[10px] tracking-[0.8px] text-muted uppercase">
+                      Your Rating (out of 5 ★)
+                    </Text>
+                    <View className="flex-row items-center gap-2.5">
+                      <AnimatedStarRating
+                        value={book.rating}
+                        onChange={(v) => void handleRateChange(v)}
+                        size={22}
+                      />
+                      <Text className="font-mono-bold text-[12px] text-ink">
+                        {book.rating ? `${book.rating}/5` : 'Unrated'}
+                      </Text>
+                    </View>
+                  </View>
+
+                  <EditorialPress
+                    onPress={() => void handleSuggestRating()}
+                    disabled={ratingBusy}
+                    className="flex-row items-center gap-1.5 px-3 py-2 rounded-full bg-terracotta-soft border border-terracotta/30"
+                  >
+                    {ratingBusy ? (
+                      <ActivityIndicator size="small" color="#B84E1E" />
+                    ) : (
+                      <>
+                        <Sparkles size={13} color="#B84E1E" />
+                        <Text className="font-label text-label-sm text-on-terracotta-soft">
+                          Generate for You ★
+                        </Text>
+                      </>
+                    )}
+                  </EditorialPress>
+                </View>
+
+                {ratingSavedToast && (
+                  <View className="flex-row items-center gap-1">
+                    <Check size={12} color="#1B5E37" strokeWidth={2.5} />
+                    <Text className="font-mono text-[10px] text-on-success-soft">
+                      {ratingSavedToast}
+                    </Text>
+                  </View>
+                )}
+
+                {suggestedRating && (
+                  <View className="bg-background border border-secondary/50 rounded-lg p-3 gap-1.5">
+                    <View className="flex-row items-center justify-between gap-2">
+                      <Text className="font-label text-label-md text-ink">
+                        Suggested from your {suggestedRating.groundedNoteCount} notes:{' '}
+                        <Text className="text-warning">
+                          {suggestedRating.suggestedRating}/5 ★
+                        </Text>
+                      </Text>
+                      <EditorialPress
+                        onPress={() => void handleRateChange(suggestedRating.suggestedRating)}
+                        className="px-2.5 py-1 rounded-full bg-primary"
+                      >
+                        <Text className="font-label text-[11px] text-on-primary">
+                          Apply Rating
+                        </Text>
+                      </EditorialPress>
+                    </View>
+                    <Text className="font-body text-body-sm text-ink-2">
+                      {suggestedRating.rationale}
+                    </Text>
+                  </View>
+                )}
+              </View>
+            </StaggeredEntrance>
+          )}
+
           {localError && (
             <View className="bg-terracotta-soft border border-terracotta/30 rounded-md p-gutter-md">
               <Text className="font-body text-body-sm text-on-terracotta-soft">
                 {localError}
               </Text>
             </View>
+          )}
+
+          {/* Sarvam Indian Language Translate & Transliterate Strip */}
+          {activeDraft && (
+            <StaggeredEntrance delay={50}>
+              <View className="bg-surface border border-line rounded-xl p-3 gap-2">
+                <View className="flex-row items-center justify-between gap-2">
+                  <View className="flex-row items-center gap-1.5">
+                    <Globe size={14} color="#005552" />
+                    <Text className="font-mono-bold text-[10px] tracking-[0.8px] text-ink uppercase">
+                      Sarvam Translate (11 Languages)
+                    </Text>
+                  </View>
+                  {targetLang !== 'orig' && (
+                    <EditorialPress
+                      onPress={() => void handleToggleScript()}
+                      disabled={translating}
+                      className="px-2.5 py-1 rounded-full bg-primary-soft"
+                    >
+                      <Text className="font-mono-bold text-[10px] text-on-primary-soft">
+                        {scriptMode === 'native' ? 'Romanize →' : '← Native'}
+                      </Text>
+                    </EditorialPress>
+                  )}
+                </View>
+
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerClassName="gap-1.5"
+                >
+                  {INDIC_LANGS.map((l) => {
+                    const active = targetLang === l.code;
+                    return (
+                      <Pressable
+                        key={l.code}
+                        onPress={() => void handleSelectLanguage(l.code)}
+                        disabled={translating}
+                        className={`px-2.5 py-1 rounded-full border ${
+                          active
+                            ? 'bg-primary border-primary'
+                            : 'bg-background border-line'
+                        }`}
+                      >
+                        <Text
+                          className={`font-mono-bold text-[10px] ${
+                            active ? 'text-on-primary' : 'text-ink-2'
+                          }`}
+                        >
+                          {l.short}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+
+                {translating && (
+                  <View className="flex-row items-center gap-2">
+                    <ActivityIndicator size="small" color="#005552" />
+                    <Text className="font-body text-[11px] text-ink-2">
+                      Translating via Sarvam AI…
+                    </Text>
+                  </View>
+                )}
+              </View>
+            </StaggeredEntrance>
           )}
 
           {busy && (
@@ -219,55 +564,105 @@ export default function DraftReviewStudioScreen() {
           )}
 
           {activeDraft ? (
-            <View className="bg-surface border border-line rounded-lg p-gutter-xl gap-gutter-lg">
-              {activeDraft.paragraphs.map((para) => {
-                const isTargeted = para.id === targetParagraphId;
-                const showAccent = Boolean(para.appliedComment) || isTargeted;
-                return (
-                  <Pressable
-                    key={para.id}
-                    onPress={() =>
-                      setTargetParagraphId((prev) =>
-                        prev === para.id ? null : para.id
-                      )
-                    }
-                    className={
-                      showAccent
-                        ? 'border-l-2 border-terracotta pl-gutter-md gap-gutter-md'
-                        : ''
-                    }
-                  >
-                    <Text className="font-headline-regular text-body-lg text-ink">
-                      {para.text}{' '}
-                      <SourceChip
-                        label={para.sourceLabel}
-                        tone={para.isPinnedSource ? 'terracotta' : 'neutral'}
-                      />
-                    </Text>
+            <StaggeredEntrance delay={80}>
+              <View className="bg-surface border border-line rounded-lg p-gutter-xl gap-gutter-lg">
+                {activeDraft.paragraphs.map((para) => {
+                  const isTargeted = para.id === targetParagraphId;
+                  const showAccent = Boolean(para.appliedComment) || isTargeted;
+                  const displayText =
+                    targetLang !== 'orig' && translatedParas[para.id]
+                      ? translatedParas[para.id]
+                      : para.text;
+                  return (
+                    <Pressable
+                      key={para.id}
+                      onPress={() =>
+                        setTargetParagraphId((prev) =>
+                          prev === para.id ? null : para.id
+                        )
+                      }
+                      className={
+                        showAccent
+                          ? 'border-l-2 border-terracotta pl-gutter-md gap-gutter-md'
+                          : ''
+                      }
+                    >
+                      <Text className="font-headline-regular text-body-lg text-ink">
+                        {displayText}{' '}
+                        <SourceChip
+                          label={para.sourceLabel}
+                          tone={para.isPinnedSource ? 'terracotta' : 'neutral'}
+                        />
+                      </Text>
 
-                    {para.appliedComment && (
-                      <View className="bg-surface-2 border border-line rounded-DEFAULT p-gutter-md">
-                        <Text className="font-body text-body-sm text-ink">
-                          You commented: “{para.appliedComment.text}” →{' '}
-                          <Text className="font-label text-primary">
-                            Applied in v{para.appliedComment.appliedInVersion}
+                      {para.appliedComment && (
+                        <View className="bg-surface-2 border border-line rounded-DEFAULT p-gutter-md">
+                          <Text className="font-body text-body-sm text-ink">
+                            You commented: “{para.appliedComment.text}” →{' '}
+                            <Text className="font-label text-primary">
+                              Applied in v{para.appliedComment.appliedInVersion}
+                            </Text>
                           </Text>
-                        </Text>
-                      </View>
-                    )}
-                  </Pressable>
-                );
-              })}
-            </View>
+                        </View>
+                      )}
+                    </Pressable>
+                  );
+                })}
+
+                {/* Share & Score Bar */}
+                <View className="pt-gutter-md border-t border-line gap-2">
+                  <View className="flex-row items-center gap-1.5">
+                    <Share2 size={13} color="#67635C" />
+                    <Text className="font-mono-bold text-[10px] tracking-[0.8px] text-muted uppercase">
+                      Share &amp; Earn Points (+4 pts, up to 5/day IST)
+                    </Text>
+                  </View>
+                  <View className="flex-row flex-wrap gap-2">
+                    <EditorialPress
+                      onPress={() => void handleShare('x_thread')}
+                      disabled={sharing}
+                      className="px-3.5 py-2 rounded-full bg-inverse"
+                    >
+                      <Text className="font-label text-label-sm text-on-inverse">
+                        Share to X (+4)
+                      </Text>
+                    </EditorialPress>
+                    <EditorialPress
+                      onPress={() => void handleShare('letterboxd')}
+                      disabled={sharing}
+                      className="px-3.5 py-2 rounded-full bg-primary-soft border border-primary/20"
+                    >
+                      <Text className="font-label text-label-sm text-on-primary-soft">
+                        Mark Letterboxd (+4)
+                      </Text>
+                    </EditorialPress>
+                    <EditorialPress
+                      onPress={() => void handleShare('linkedin')}
+                      disabled={sharing}
+                      className="px-3.5 py-2 rounded-full bg-surface-2 border border-line"
+                    >
+                      <Text className="font-label text-label-sm text-ink">
+                        Mark LinkedIn (+4)
+                      </Text>
+                    </EditorialPress>
+                  </View>
+                  {shareToast && (
+                    <Text className="font-mono text-[11px] text-on-success-soft">
+                      {shareToast}
+                    </Text>
+                  )}
+                </View>
+              </View>
+            </StaggeredEntrance>
           ) : (
             <View className="bg-surface border border-line rounded-lg p-gutter-xl items-center gap-gutter-md">
               <Text className="font-headline text-headline-sm text-ink text-center">
                 No draft generated yet
               </Text>
               <Text className="font-body text-body-sm text-ink-2 text-center">
-                Tap “Generate v1” to synthesize your included notes with zero external plot spoilers.
+                Choose Short Take or Deep Editorial above, then tap Generate v1 to synthesize your included notes with zero external spoilers.
               </Text>
-              <Pressable
+              <EditorialPress
                 onPress={handleGenerateDraft}
                 disabled={busy || !book}
                 className="px-gutter-xl py-gutter-md rounded-md bg-terracotta"
@@ -275,7 +670,7 @@ export default function DraftReviewStudioScreen() {
                 <Text className="font-label text-label-lg text-on-terracotta">
                   Generate v1 Draft →
                 </Text>
-              </Pressable>
+              </EditorialPress>
             </View>
           )}
         </ScrollView>
@@ -301,16 +696,15 @@ export default function DraftReviewStudioScreen() {
             </Pressable>
           </View>
 
-          <Pressable
+          <EditorialPress
             onPress={handleSubmitComment}
-            disabled={busy || !activeDraft || !comment.trim()}
-            accessibilityLabel="Send comment"
+            disabled={busy || !comment.trim() || !activeDraft}
             className={`w-10 h-10 rounded-full items-center justify-center ${
-              busy || !activeDraft || !comment.trim() ? 'bg-line' : 'bg-primary'
+              comment.trim() && activeDraft ? 'bg-primary' : 'bg-line'
             }`}
           >
-            <ArrowUp size={18} color="#FFFCF6" strokeWidth={2.2} />
-          </Pressable>
+            <ArrowUp size={18} color="#FFFCF6" strokeWidth={2.4} />
+          </EditorialPress>
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>

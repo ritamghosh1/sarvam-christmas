@@ -1,48 +1,151 @@
 import { useRouter } from 'expo-router';
-import { LogOut, X } from 'lucide-react-native';
-import React, { useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import {
+  Check,
+  CheckCircle2,
+  LogOut,
+  Plus,
+  Sparkles,
+  X,
+} from 'lucide-react-native';
+import React, { useMemo, useState } from 'react';
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  Text,
+  View,
+} from 'react-native';
+import { AppShell } from '../components/AppShell';
 import { BackButton, HomeButton } from '../components/BackButton';
 import { MonoBadge } from '../components/Badges';
 import { BookCover } from '../components/BookCover';
+import { PostCompletionRecModal } from '../components/PostCompletionRecModal';
 import { ProfileButton } from '../components/ProfileButton';
+import {
+  RecommendedBook,
+  getPostCompletionRecommendations,
+  recommendedToBookStub,
+} from '../lib/recommendations';
+import { useResponsive } from '../lib/responsive';
 import { useMarginStore } from '../lib/store';
+import { Book } from '../lib/types';
 
 type ShelfTab = 'shelf' | 'memory';
 
 export default function ShelfScreen() {
   const router = useRouter();
-  const { books, traits, removeTrait, setActiveBookId, userEmail, signOut } =
-    useMarginStore();
-  const [tab, setTab] = useState<ShelfTab>('shelf');
+  const { isDesktopWeb } = useResponsive();
+  const {
+    books,
+    traits,
+    removeTrait,
+    setActiveBookId,
+    updateBook,
+    submitIntakeTurn,
+    preferredGenres,
+    userEmail,
+    signOut,
+  } = useMarginStore();
 
-  const currentlyReading = books.filter((b) => b.status === 'reading');
-  const finishedBooks = books.filter((b) => b.status === 'finished');
+  const [tab, setTab] = useState<ShelfTab>('shelf');
+  const [finishingId, setFinishingId] = useState<string | null>(null);
+  const [completedModalBook, setCompletedModalBook] = useState<Book | null>(
+    null
+  );
+  const [addingRecId, setAddingRecId] = useState<string | null>(null);
+  const [addedRecIds, setAddedRecIds] = useState<Record<string, boolean>>({});
+
+  const currentlyReading = useMemo(
+    () => books.filter((b) => b.status === 'reading'),
+    [books]
+  );
+  const finishedBooks = useMemo(
+    () => books.filter((b) => b.status === 'finished'),
+    [books]
+  );
+  const latestFinished = finishedBooks[0] ?? null;
+
+  const nextReads = useMemo(() => {
+    if (!latestFinished) return [];
+    const existing = books.map((b) => b.title);
+    return getPostCompletionRecommendations(
+      latestFinished,
+      preferredGenres,
+      existing,
+      4
+    );
+  }, [latestFinished, preferredGenres, books]);
+
+  const handleMarkFinished = async (book: Book) => {
+    if (finishingId) return;
+    setFinishingId(book.id);
+    try {
+      await updateBook(book.id, { status: 'finished' });
+      setCompletedModalBook({ ...book, status: 'finished' });
+    } finally {
+      setFinishingId(null);
+    }
+  };
+
+  const handleStartRecommendedBook = async (rec: RecommendedBook) => {
+    if (addingRecId || addedRecIds[rec.id]) return;
+    setAddingRecId(rec.id);
+    try {
+      await submitIntakeTurn({
+        text: `Start a new book: "${rec.title}" by ${rec.author}, starting at chapter 1.`,
+        languageCode: 'en-IN',
+        speakReply: false,
+      });
+      setAddedRecIds((prev) => ({ ...prev, [rec.id]: true }));
+    } finally {
+      setAddingRecId(null);
+    }
+  };
 
   return (
-    <SafeAreaView className="flex-1 bg-background" edges={['top', 'bottom']}>
+    <AppShell activeTab="shelf">
       <ScrollView
         className="flex-1"
-        contentContainerClassName="px-gutter-lg py-gutter-md gap-gutter-lg"
+        contentContainerClassName={
+          isDesktopWeb
+            ? 'px-8 py-8 gap-7'
+            : 'px-gutter-lg py-gutter-md gap-gutter-lg'
+        }
         showsVerticalScrollIndicator={false}
       >
         {/* Top Header Row */}
         <View className="flex-row items-center justify-between gap-gutter-sm">
           <View className="flex-row items-center gap-gutter-md flex-1">
-            <BackButton />
-            <Text className="font-headline text-headline-sm text-ink" numberOfLines={1}>
-              Shelf &amp; Memory
-            </Text>
+            {!isDesktopWeb && <BackButton />}
+            <View className="flex-1">
+              <Text
+                className={`font-headline text-ink ${
+                  isDesktopWeb ? 'text-headline-lg' : 'text-headline-sm'
+                }`}
+                numberOfLines={1}
+              >
+                Shelf &amp; Memory
+              </Text>
+              {isDesktopWeb && (
+                <Text className="font-body text-body-sm text-ink-2">
+                  Track finished books, rate your reads, and curate your cross-book taste profile.
+                </Text>
+              )}
+            </View>
           </View>
-          <View className="flex-row items-center gap-gutter-sm">
-            <HomeButton size={36} />
-            <ProfileButton size={36} />
-          </View>
+          {!isDesktopWeb && (
+            <View className="flex-row items-center gap-gutter-sm">
+              <HomeButton size={36} />
+              <ProfileButton size={36} />
+            </View>
+          )}
         </View>
 
         {/* Segmented Control */}
-        <View className="flex-row rounded-DEFAULT border border-line overflow-hidden bg-surface">
+        <View
+          className="flex-row rounded-DEFAULT border border-line overflow-hidden bg-surface"
+          style={isDesktopWeb ? { maxWidth: 420 } : undefined}
+        >
           <Pressable
             onPress={() => setTab('shelf')}
             className={`flex-1 py-gutter-md items-center ${
@@ -54,7 +157,7 @@ export default function ShelfScreen() {
                 tab === 'shelf' ? 'text-on-inverse' : 'text-ink-2'
               }`}
             >
-              My Shelf {books.length}
+              My Shelf ({books.length})
             </Text>
           </Pressable>
 
@@ -69,7 +172,7 @@ export default function ShelfScreen() {
                 tab === 'memory' ? 'text-on-inverse' : 'text-ink-2'
               }`}
             >
-              Reading Memory {traits.length}
+              Reading Memory ({traits.length})
             </Text>
           </Pressable>
         </View>
@@ -77,57 +180,87 @@ export default function ShelfScreen() {
         {tab === 'shelf' ? (
           <>
             {/* Currently Reading */}
-            <View className="bg-surface border border-line rounded-lg p-gutter-lg gap-gutter-md">
+            <View className="gap-gutter-md">
               <Text className="font-headline text-headline-md text-ink">
                 Currently Reading
               </Text>
 
               {currentlyReading.length > 0 ? (
-                <View>
-                  {currentlyReading.map((book, idx) => (
-                    <View
-                      key={book.id}
-                      className={`py-gutter-md flex-row items-center justify-between gap-gutter-md ${
-                        idx === 0 ? 'pt-0' : 'border-t border-line'
-                      } ${idx === currentlyReading.length - 1 ? 'pb-0' : ''}`}
-                    >
-                      <View className="flex-row items-center gap-gutter-md flex-1">
-                        <BookCover book={book} width={44} height={56} />
-                        <View className="flex-1 gap-gutter-xs">
-                          <View className="flex-row items-center gap-gutter-sm flex-wrap">
-                            <Text className="font-title text-title-md text-ink">
-                              {book.title}
+                <View className="flex-row flex-wrap gap-gutter-md">
+                  {currentlyReading.map((book) => {
+                    const isFinishing = finishingId === book.id;
+                    return (
+                      <View
+                        key={book.id}
+                        style={{ width: isDesktopWeb ? '48.8%' : '100%' }}
+                        className="bg-surface border border-line rounded-xl p-gutter-md gap-gutter-md"
+                      >
+                        <View className="flex-row items-center gap-gutter-md">
+                          <BookCover book={book} width={48} height={68} />
+                          <View className="flex-1 gap-1">
+                            <View className="flex-row items-center gap-gutter-sm flex-wrap">
+                              <Text
+                                className="font-title text-title-md text-ink"
+                                numberOfLines={2}
+                              >
+                                {book.title}
+                              </Text>
+                              <MonoBadge label={`CH. ${book.currentChapter}`} />
+                            </View>
+                            <Text className="font-body text-body-sm text-ink-2">
+                              {book.author || 'Author pending'} · {book.thoughtCount} thoughts
                             </Text>
-                            <MonoBadge label={`CH. ${book.currentChapter}`} />
                           </View>
-                          <Text className="font-body text-body-sm text-ink-2">
-                            {book.thoughtCount} thoughts logged
-                          </Text>
+                        </View>
+
+                        <View className="flex-row items-center gap-2 pt-2 border-t border-line">
+                          <Pressable
+                            onPress={() => {
+                              setActiveBookId(book.id);
+                              router.replace('/');
+                            }}
+                            className="flex-1 py-2 rounded-md bg-primary-soft items-center active:opacity-80"
+                          >
+                            <Text className="font-label text-label-sm text-on-primary-soft">
+                              Resume
+                            </Text>
+                          </Pressable>
+
+                          <Pressable
+                            onPress={() => void handleMarkFinished(book)}
+                            disabled={isFinishing}
+                            className="flex-row items-center justify-center gap-1.5 px-3.5 py-2 rounded-md bg-background border border-secondary/70 active:bg-secondary/20"
+                          >
+                            {isFinishing ? (
+                              <ActivityIndicator size="small" color="#172726" />
+                            ) : (
+                              <>
+                                <CheckCircle2
+                                  size={13}
+                                  color="#172726"
+                                  strokeWidth={2}
+                                />
+                                <Text className="font-label text-label-sm text-ink">
+                                  Mark Finished
+                                </Text>
+                              </>
+                            )}
+                          </Pressable>
                         </View>
                       </View>
-
-                      <Pressable
-                        onPress={() => {
-                          setActiveBookId(book.id);
-                          router.replace('/');
-                        }}
-                        className="px-gutter-md py-1.5 rounded-md bg-surface-2 border border-line active:bg-primary"
-                      >
-                        <Text className="font-label text-label-md text-ink">
-                          Resume
-                        </Text>
-                      </Pressable>
-                    </View>
-                  ))}
+                    );
+                  })}
                 </View>
               ) : (
-                <Text className="font-body text-body-sm text-ink-2">
-                  No books currently in progress. Start one from Home.
-                </Text>
+                <View className="bg-surface border border-line rounded-lg p-gutter-lg">
+                  <Text className="font-body text-body-sm text-ink-2">
+                    No books currently in progress. Start one from your Reading Desk.
+                  </Text>
+                </View>
               )}
             </View>
 
-            {/* Finished & Reviewed (3-column Letterboxd grid) */}
+            {/* Finished & Reviewed (4-col desktop web, 3-col mobile Letterboxd grid) */}
             {finishedBooks.length > 0 && (
               <View className="gap-gutter-md">
                 <Text className="font-headline text-headline-sm text-ink">
@@ -142,13 +275,13 @@ export default function ShelfScreen() {
                         setActiveBookId(book.id);
                         router.push(`/draft/${book.id}`);
                       }}
-                      style={{ width: 106 }}
+                      style={{ width: isDesktopWeb ? 148 : 104 }}
                       className="gap-gutter-xs"
                     >
                       <BookCover
                         book={book}
-                        width={106}
-                        height={142}
+                        width={isDesktopWeb ? 148 : 104}
+                        height={isDesktopWeb ? 202 : 140}
                         showPostedDot
                       />
                       <Text
@@ -165,12 +298,106 @@ export default function ShelfScreen() {
                       </Text>
                       {book.rating != null && (
                         <Text className="font-mono-bold text-[11px] text-ink">
-                          {book.rating >= 4.8 ? '★★★★★' : '★★★★☆'} ·{' '}
-                          {book.rating.toFixed(1)}
+                          {'★'.repeat(Math.round(book.rating))}
+                          {'☆'.repeat(Math.max(0, 5 - Math.round(book.rating)))}{' '}
+                          · {book.rating.toFixed(1)}
                         </Text>
                       )}
                     </Pressable>
                   ))}
+                </View>
+              </View>
+            )}
+
+            {/* Case 2: Next Reads Based on Your Shelf */}
+            {finishedBooks.length > 0 && latestFinished && (
+              <View className="gap-gutter-md pt-2 border-t border-line">
+                <View className="flex-row items-center justify-between gap-2 flex-wrap">
+                  <View className="gap-0.5 flex-1">
+                    <View className="flex-row items-center gap-1.5">
+                      <Sparkles size={14} color="#B84E1E" />
+                      <Text className="font-headline text-headline-sm text-ink">
+                        Next Reads Based on Your Shelf
+                      </Text>
+                    </View>
+                    <Text className="font-body text-body-sm text-ink-2">
+                      Because you finished {latestFinished.shortTitle ?? latestFinished.title} and your saved preferences.
+                    </Text>
+                  </View>
+                  <View className="px-2.5 py-0.5 rounded-full bg-terracotta-soft border border-terracotta/25">
+                    <Text className="font-mono-bold text-[9px] text-on-terracotta-soft uppercase">
+                      Preview UI
+                    </Text>
+                  </View>
+                </View>
+
+                <View className="flex-row flex-wrap gap-gutter-md">
+                  {nextReads.map((rec) => {
+                    const isAdded = Boolean(addedRecIds[rec.id]);
+                    const isAdding = addingRecId === rec.id;
+                    return (
+                      <View
+                        key={rec.id}
+                        style={{ width: isDesktopWeb ? '48.8%' : '100%' }}
+                        className="bg-surface border border-line rounded-lg p-3.5 flex-row gap-3 items-start"
+                      >
+                        <BookCover
+                          book={recommendedToBookStub(rec)}
+                          width={48}
+                          height={68}
+                        />
+                        <View className="flex-1 gap-1">
+                          <Text
+                            className="font-headline text-title-md text-ink"
+                            numberOfLines={1}
+                          >
+                            {rec.title}
+                          </Text>
+                          <Text
+                            className="font-body text-[12px] text-ink-2"
+                            numberOfLines={1}
+                          >
+                            {rec.author}
+                          </Text>
+                          <Text
+                            className="font-body text-[11px] leading-[16px] text-muted"
+                            numberOfLines={2}
+                          >
+                            {rec.reason}
+                          </Text>
+                          <View className="pt-1">
+                            <Pressable
+                              onPress={() => void handleStartRecommendedBook(rec)}
+                              disabled={isAdded || isAdding}
+                              className={`self-start flex-row items-center gap-1 px-2.5 py-1 rounded-md border ${
+                                isAdded
+                                  ? 'bg-success-soft border-success/30'
+                                  : 'bg-background border-line active:bg-primary-soft'
+                              }`}
+                            >
+                              {isAdding ? (
+                                <ActivityIndicator size="small" color="#005552" />
+                              ) : isAdded ? (
+                                <>
+                                  <Check size={11} color="#1B5E37" strokeWidth={2.6} />
+                                  <Text className="font-label text-[11px] text-on-success-soft">
+                                    Added
+                                  </Text>
+                                </>
+                              ) : (
+                                <>
+                                  <Plus size={11} color="#005552" strokeWidth={2.4} />
+                                  <Text className="font-label text-[11px] text-primary">
+                                    Start Reading
+                                  </Text>
+                                </>
+                              )}
+                            </Pressable>
+                          </View>
+                        </View>
+                      </View>
+                    );
+                  })}
                 </View>
               </View>
             )}
@@ -232,7 +459,10 @@ export default function ShelfScreen() {
 
         {/* Account Footer */}
         <View className="bg-surface border border-line rounded-lg p-gutter-md flex-row items-center justify-between gap-gutter-sm">
-          <Text className="font-mono text-[11px] text-ink-2 flex-1" numberOfLines={1}>
+          <Text
+            className="font-mono text-[11px] text-ink-2 flex-1"
+            numberOfLines={1}
+          >
             {userEmail ?? 'Signed in'}
           </Text>
           <Pressable
@@ -243,10 +473,23 @@ export default function ShelfScreen() {
             className="flex-row items-center gap-1 px-gutter-md py-1.5 rounded-DEFAULT bg-surface-2 border border-line"
           >
             <LogOut size={13} color="#67635C" strokeWidth={2} />
-            <Text className="font-label text-label-sm text-ink-2">Sign out</Text>
+            <Text className="font-label text-label-sm text-ink-2">
+              Sign out
+            </Text>
           </Pressable>
         </View>
       </ScrollView>
-    </SafeAreaView>
+
+      <PostCompletionRecModal
+        visible={Boolean(completedModalBook)}
+        completedBook={completedModalBook}
+        onClose={() => setCompletedModalBook(null)}
+        onStartRecommendedBook={handleStartRecommendedBook}
+        onDraftReview={(book) => {
+          setActiveBookId(book.id);
+          router.push(`/stage/${book.id}`);
+        }}
+      />
+    </AppShell>
   );
 }

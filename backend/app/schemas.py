@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field
 
 BookStatus = Literal["reading", "finished"]
 Platform = Literal["letterboxd", "x_thread", "linkedin"]
+ReviewMode = Literal["short_take", "deep_editorial"]
 UserMemoryCategory = Literal["writing_voice", "reading_preference", "cross_book_anchor"]
 
 
@@ -42,6 +43,11 @@ class UserProfileOut(BaseModel):
     preferred_language: str = "en-IN"
     preferred_voice: str = "ishita_enhi_companion"
     auto_speak_replies: bool = True
+    daily_goal_minutes: int = 15
+    current_streak: int = 0
+    longest_streak: int = 0
+    total_points: int = 0
+    languages_used: list[str] = Field(default_factory=list)
     books_read: int = 0
     books_reading: int = 0
     notes_count: int = 0
@@ -147,6 +153,7 @@ class DraftVersionOut(BaseModel):
     book_id: UUID
     version: int
     platform: Platform
+    review_mode: ReviewMode = "deep_editorial"
     paragraphs: list[DraftParagraph]
     critic_report: CriticReport | None = None
     parent_comment: str | None = None
@@ -213,9 +220,116 @@ class RecapResponse(BaseModel):
 
 class GenerateDraftRequest(BaseModel):
     platform: Platform = "letterboxd"
+    review_mode: ReviewMode = "deep_editorial"
 
 
 class ReviseDraftRequest(BaseModel):
     target_paragraph_id: str | None = None
     comment: str = Field(min_length=1)
     platform: Platform | None = None
+    review_mode: ReviewMode | None = None
+
+
+class SuggestRatingOut(BaseModel):
+    book_id: UUID
+    suggested_rating: float = Field(ge=0.5, le=5.0)
+    rationale: str
+    highlights: list[str] = Field(default_factory=list)
+    grounded_note_count: int = 0
+
+
+class ActivityLogOut(BaseModel):
+    id: UUID
+    activity_type: str
+    book_id: UUID | None = None
+    platform: str | None = None
+    language_code: str | None = None
+    minutes: int = 0
+    points: int = 0
+    created_at: datetime | None = None
+
+
+class TrackerSummaryOut(BaseModel):
+    current_streak: int = 0
+    longest_streak: int = 0
+    daily_goal_minutes: int = 15
+    today_minutes: int = 0
+    total_points: int = 0
+    streak_points: int = 0
+    reading_points: int = 0
+    share_points: int = 0
+    language_points: int = 0
+    shares_today: int = 0
+    shares_daily_limit: int = 5
+    languages_used: list[str] = Field(default_factory=list)
+    books_read: int = 0
+    thoughts_count: int = 0
+    recent_activities: list[ActivityLogOut] = Field(default_factory=list)
+
+
+class TrackerGoalPatch(BaseModel):
+    daily_goal_minutes: int = Field(ge=5, le=300)
+
+
+class LogSessionRequest(BaseModel):
+    book_id: UUID | None = None
+    minutes: int = Field(ge=1, le=240)
+
+
+class LogShareRequest(BaseModel):
+    book_id: UUID | None = None
+    platform: Platform = "x_thread"
+
+
+class LeaderboardEntryOut(BaseModel):
+    rank: int
+    user_id: UUID
+    display_name: str
+    current_streak: int = 0
+    books_read: int = 0
+    thoughts_count: int = 0
+    languages_count: int = 0
+    total_points: int = 0
+    is_current_user: bool = False
+
+
+class LeaderboardOut(BaseModel):
+    total_readers: int = 0
+    current_user_rank: int | None = None
+    entries: list[LeaderboardEntryOut] = Field(default_factory=list)
+
+
+class TranslateRequest(BaseModel):
+    text: str = Field(min_length=1)
+    source_language_code: str = "auto"
+    target_language_code: str = "hi-IN"
+    mode: str = "formal"
+    output_script: str | None = None
+
+
+class TranslateResponse(BaseModel):
+    translated_text: str
+    source_language_code: str
+    target_language_code: str
+    model: str = "sarvam-translate:v1"
+
+
+class TransliterateRequest(BaseModel):
+    text: str = Field(min_length=1)
+    source_language_code: str = "en-IN"
+    target_language_code: str = "hi-IN"
+
+
+class TransliterateResponse(BaseModel):
+    transliterated_text: str
+    source_language_code: str
+    target_language_code: str
+
+
+class IdentifyLanguageRequest(BaseModel):
+    text: str = Field(min_length=1)
+
+
+class IdentifyLanguageResponse(BaseModel):
+    language_code: str | None = None
+    script_code: str | None = None
