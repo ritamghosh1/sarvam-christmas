@@ -1,0 +1,119 @@
+name: Deploy Backend to Cloud Run
+
+on:
+  workflow_dispatch:
+    inputs:
+      service_name:
+        description: Cloud Run service name
+        required: false
+        default: theia-backend
+        type: string
+      region:
+        description: GCP region (us-central1 stays in Always Free Tier 1)
+        required: false
+        default: us-central1
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  test:
+    name: Run backend tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/pyproject.toml
+
+      - name: Install dependencies
+        run: python -m pip install --upgrade pip && pip install ".[dev]"
+
+      - name: Run pytest
+        run: pytest -q
+
+  deploy:
+    name: Deploy to Cloud Run
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate required GCP secrets
+        env:
+          GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+          GCP_WIF_PROVIDER: ${{ secrets.GCP_WIF_PROVIDER }}
+          GCP_WIF_SERVICE_ACCOUNT: ${{ secrets.GCP_WIF_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$GCP_PROJECT_ID" ] || [ -z "$GCP_WIF_PROVIDER" ] || [ -z "$GCP_WIF_SERVICE_ACCOUNT" ]; then
+            echo "::error::Set GCP_PROJECT_ID, GCP_WIF_PROVIDER, and GCP_WIF_SERVICE_ACCOUNT in repo Settings -> Secrets -> Actions."
+            exit 1
+          fi
+
+      - name: Authenticate to Google Cloud (Workload Identity Federation)
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_WIF_SERVICE_ACCOUNT }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Deploy container (preserves existing Cloud Run env vars & secrets)
+        env:
+          SERVICE_NAME: ${{ inputs.service_name }}
+          REGION: ${{ inputs.region }}
+          PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+        run: |
+          gcloud run deploy "$SERVICE_NAME" \
+            --source ./backend \
+            --project "$PROJECT_ID" \
+            --region "$REGION" \
+            --platform managed \
+            --allow-unauthenticated \
+            --min-instances 0 \
+            --max-instances 1 \
+            --concurrency 80 \
+            --cpu 1 \
+            --memory 1Gi \
+            --cpu-throttling \
+            --no-cpu-boost \
+            --timeout 1800 \
+            --port 8080 \
+            --quiet
+
+      - name: Keep Artifact Registry within free tier (latest 1 image)
+        env:
+          REGION: ${{ inputs.region }}
+          PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+        run: |
+          cat > /tmp/ar-cleanup.json << 'EOF'
+          [
+            {"name": "keep-latest-1", "action": {"type": "Keep"}, "mostRecentVersions": {"keepCount": 1}},
+            {"name": "delete-old", "action": {"type": "Delete"}, "condition": {"tagState": "ANY", "olderThan": "3600s"}}
+          ]
+          EOF
+          gcloud artifacts repositories set-cleanup-policies cloud-run-source-deploy \
+            --project "$PROJECT_ID" \
+            --location "$REGION" \
+            --policy /tmp/ar-cleanup.json \
+            --no-dry-run || true
+          rm -f /tmp/ar-cleanup.json
+
+      - name: Show deployed URL
+        env:
+          SERVICE_NAME: ${{ inputs.service_name }}
+          REGION: ${{ inputs.region }}
+          PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+        run: |
+          URL=$(gcloud run services describe "$SERVICE_NAME" --project "$PROJECT_ID" --region "$REGION" --format="value(status.url)")
+          echo "Deployed URL: $URL"
+          echo "Health check: $URL/health"

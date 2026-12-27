@@ -1,7 +1,10 @@
 import base64
+import hmac
 import ipaddress
+import re
 import time
 from contextlib import asynccontextmanager
+from urllib.parse import urlsplit
 from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
 from fastapi import (
@@ -19,6 +22,7 @@ from fastapi import (
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.drafter import generate_draft as run_generate_draft
@@ -95,19 +99,62 @@ from app.tracing import (
 from app.tracing import logger as trace_logger
 
 settings = get_settings()
+_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+_DUMMY_PASSWORD_HASH = hash_password("timing-equalizer-never-matches-user")
+_AUDIO_READ_CHUNK_BYTES = 64 * 1024
+
+
+def _validate_production_settings() -> None:
+    current = get_settings()
+    if current.app_env == "production" and (
+        not current.jwt_secret
+        or current.jwt_secret == "change-me-in-production"
+        or len(current.jwt_secret) < 32
+    ):
+        raise RuntimeError(
+            "JWT_SECRET must be a strong random secret (>= 32 chars) when APP_ENV=production."
+        )
+
+
+async def _read_upload_with_limit(upload: UploadFile, max_bytes: int) -> bytes:
+    """Read UploadFile in chunks so oversized payloads fail with 413 before OOMing the container."""
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+        chunk = await upload.read(_AUDIO_READ_CHUNK_BYTES)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > max_bytes:
+            raise HTTPException(
+                status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                detail=f"Audio upload exceeds maximum allowed size ({max_bytes // (1024 * 1024)} MB).",
+            )
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
+def _is_safe_http_url(url: str) -> bool:
+    parsed = urlsplit(url.strip())
+    return parsed.scheme in ("http", "https") and bool(parsed.netloc)
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    _validate_production_settings()
     init_tracing()
     yield
 
 
+_is_prod = settings.app_env == "production"
 app = FastAPI(
     title="Theia API",
     description="Voice-first reading companion and grounded book review studio.",
     version="0.1.0",
     lifespan=lifespan,
+    docs_url=None if _is_prod else "/docs",
+    redoc_url=None if _is_prod else "/redoc",
+    openapi_url=None if _is_prod else "/openapi.json",
 )
 
 app.add_middleware(
@@ -208,15 +255,29 @@ async def request_trace_middleware(request: Request, call_next):
                 "error": f"{type(exc).__name__}: {exc}",
             }
         )
-        headers = {"X-Request-ID": request_id, **_cors_headers_for_request(request)}
+        headers = {
+            "X-Request-ID": request_id,
+            "X-Content-Type-Options": "nosniff",
+            "X-Frame-Options": "DENY",
+            "Referrer-Policy": "no-referrer",
+            **_cors_headers_for_request(request),
+        }
+        safe_detail = (
+            f"Internal server error: {type(exc).__name__}: {exc}"
+            if get_settings().app_env == "development"
+            else "Internal server error"
+        )
         return JSONResponse(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            content={"detail": f"Internal server error: {type(exc).__name__}: {exc}"},
+            content={"detail": safe_detail},
             headers=headers,
         )
 
     latency_ms = int((time.perf_counter() - started) * 1000)
     response.headers["X-Request-ID"] = request_id
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
     if not skip_log:
         trace_logger.info(
             "REQ  [%s] <-- %s %s %s (%dms)",
@@ -316,11 +377,27 @@ async def dev_login(
 @app.post("/v1/auth/register", response_model=AuthResponse, status_code=status.HTTP_201_CREATED)
 async def register(
     body: RegisterRequest,
+    x_invite_code: str | None = Header(default=None, alias="X-Invite-Code"),
     db: AsyncSession = Depends(get_db),
 ):
     """Create a new reader account with preferred Sarvam language & matching voice."""
+    current = get_settings()
+    if not current.allow_registration:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="New account registration is currently disabled.",
+        )
+    expected_invite = (current.registration_invite_code or "").strip()
+    if expected_invite:
+        supplied_invite = (body.invite_code or x_invite_code or "").strip()
+        if not supplied_invite or not hmac.compare_digest(supplied_invite, expected_invite):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="A valid invite code is required to register.",
+            )
+
     normalized_email = body.email.strip().lower()
-    if "@" not in normalized_email or "." not in normalized_email.split("@", 1)[-1]:
+    if not _EMAIL_RE.match(normalized_email):
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="Enter a valid email address.",
@@ -350,7 +427,14 @@ async def register(
         auto_speak_replies=True,
     )
     db.add(user)
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError as exc:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An account with this email already exists. Please sign in.",
+        ) from exc
     await db.refresh(user)
 
     profile = await _build_user_profile(db, user.id)
@@ -369,12 +453,10 @@ async def login(
     user = (
         await db.execute(select(User).where(User.email == normalized_email))
     ).scalar_one_or_none()
-    if user is None or not user.password_hash:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid email or password.",
-        )
-    if not verify_password(body.password, user.password_hash):
+    # Always run PBKDF2 to equalize response timing and prevent email enumeration
+    candidate_hash = user.password_hash if (user is not None and user.password_hash) else _DUMMY_PASSWORD_HASH
+    password_ok = verify_password(body.password, candidate_hash)
+    if user is None or not user.password_hash or not password_ok:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password.",
@@ -489,6 +571,12 @@ async def patch_profile(
     if user is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
     updates = body.model_dump(exclude_unset=True)
+    if "avatar_url" in updates and updates["avatar_url"]:
+        if not _is_safe_http_url(updates["avatar_url"]):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="avatar_url must use http:// or https://.",
+            )
     for field_name, value in updates.items():
         setattr(user, field_name, value)
     await db.commit()
@@ -596,7 +684,9 @@ async def intake_turn(
         utterance = (text or "").strip()
 
         if audio is not None:
-            audio_bytes = await audio.read()
+            audio_bytes = await _read_upload_with_limit(
+                audio, get_settings().max_audio_upload_bytes
+            )
             if not audio_bytes:
                 raise HTTPException(
                     status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,

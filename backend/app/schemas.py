@@ -21,16 +21,17 @@ class DevLoginResponse(BaseModel):
 
 
 class RegisterRequest(BaseModel):
-    email: str = Field(min_length=3)
-    password: str = Field(min_length=6)
-    display_name: str | None = None
-    preferred_language: str = "en-IN"
-    preferred_voice: str | None = None
+    email: str = Field(min_length=3, max_length=254)
+    password: str = Field(min_length=6, max_length=128)
+    display_name: str | None = Field(default=None, max_length=120)
+    preferred_language: str = Field(default="en-IN", max_length=16)
+    preferred_voice: str | None = Field(default=None, max_length=64)
+    invite_code: str | None = Field(default=None, max_length=128)
 
 
 class LoginRequest(BaseModel):
-    email: str = Field(min_length=3)
-    password: str = Field(min_length=1)
+    email: str = Field(min_length=3, max_length=254)
+    password: str = Field(min_length=1, max_length=128)
 
 
 class UserProfileOut(BaseModel):
@@ -64,12 +65,12 @@ class AuthResponse(BaseModel):
 
 
 class UserProfilePatch(BaseModel):
-    display_name: str | None = None
-    avatar_url: str | None = None
-    bio: str | None = None
-    location: str | None = None
-    preferred_language: str | None = None
-    preferred_voice: str | None = None
+    display_name: str | None = Field(default=None, max_length=120)
+    avatar_url: str | None = Field(default=None, max_length=512)
+    bio: str | None = Field(default=None, max_length=500)
+    location: str | None = Field(default=None, max_length=120)
+    preferred_language: str | None = Field(default=None, max_length=16)
+    preferred_voice: str | None = Field(default=None, max_length=64)
     auto_speak_replies: bool | None = None
 
 

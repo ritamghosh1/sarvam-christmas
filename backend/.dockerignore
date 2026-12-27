@@ -1,0 +1,21 @@
+# Secrets & local state — NEVER send to Cloud Build or bake into the image
+.env
+.env.*
+!.env.example
+logs/
+*.log
+*.wav
+*.mp3
+
+# Local virtualenvs & caches
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Tests, deploy scripts & git metadata
+tests/
+deploy.ps1
+.git/

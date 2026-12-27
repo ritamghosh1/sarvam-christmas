@@ -1,0 +1,22 @@
+# Secrets & local state — NEVER upload to Cloud Build staging bucket
+.env
+.env.*
+!.env.example
+logs/
+*.log
+*.wav
+*.mp3
+
+# Local virtualenvs & caches
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Tests, deploy scripts & git metadata
+tests/
+deploy.ps1
+.git/
+.gcloudignore

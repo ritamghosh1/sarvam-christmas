@@ -32,8 +32,11 @@ class Settings(BaseSettings):
     samvaad_app_version: int = 5
     samvaad_webhook_secret: str = ""
 
-    # Public tunnel safety — block dev-login & debug endpoints behind proxies by default
+    # Public tunnel / production security
     allow_public_dev_endpoints: bool = False
+    allow_registration: bool = True
+    registration_invite_code: str = ""
+    max_audio_upload_bytes: int = 10 * 1024 * 1024  # 10 MB hard cap on voice uploads
     samvaad_max_session_seconds: int = 1800
     samvaad_max_audio_chunk_bytes: int = 65536
     samvaad_webhook_max_skew_seconds: int = 300
