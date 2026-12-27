@@ -435,7 +435,7 @@ export default function CaptureScreen() {
                   ? `${activeBook.shortTitle ?? activeBook.title} · Ch. ${activeBook.currentChapter}`
                   : 'New session'}
               </Text>
-              <ChevronDown size={14} color="#67635C" strokeWidth={2} />
+              <ChevronDown size={14} color="#5B5952" strokeWidth={2} />
             </Pressable>
 
             <View className="flex-row items-center gap-gutter-xs shrink-0">
@@ -450,7 +450,7 @@ export default function CaptureScreen() {
               onPress={() => setLangPickerOpen(true)}
               className="flex-row items-center gap-1.5 px-gutter-md py-1 rounded-full bg-primary-soft border border-primary/20 active:opacity-80 min-w-0 shrink"
             >
-              <Globe size={12} color="#005552" />
+              <Globe size={12} color="#183834" />
               <Text
                 className="font-mono-bold text-[10px] text-on-primary-soft"
                 style={{ flexShrink: 1 }}
@@ -458,7 +458,7 @@ export default function CaptureScreen() {
               >
                 {activeLangOpt.native} · {activeLangOpt.short}
               </Text>
-              <ChevronDown size={11} color="#004340" />
+              <ChevronDown size={11} color="#122B28" />
             </Pressable>
             <Text className="font-mono text-[10px] text-muted shrink-0">
               Max 0:45 voice note
@@ -477,7 +477,7 @@ export default function CaptureScreen() {
             {turns.length === 0 && !isSubmitting && (
               <View className="bg-surface border border-line rounded-lg p-gutter-lg gap-gutter-sm">
                 <View className="flex-row items-center gap-gutter-xs">
-                  <Sparkles size={16} color="#005552" />
+                  <Sparkles size={16} color="#183834" />
                   <Text className="font-title text-title-md text-ink">
                     {isRecording ? 'Listening…' : 'Ready when you are'}
                   </Text>
@@ -534,7 +534,7 @@ export default function CaptureScreen() {
                           accessibilityLabel="Replay spoken reply"
                           className="w-8 h-8 rounded-full bg-terracotta-soft items-center justify-center shrink-0"
                         >
-                          <Volume2 size={15} color="#B84E1E" />
+                          <Volume2 size={15} color="#C24B27" />
                         </Pressable>
                       )}
                     </View>
@@ -570,7 +570,7 @@ export default function CaptureScreen() {
                             }}
                             className="flex-row items-center gap-1 px-2 py-1 rounded-full bg-surface-2 border border-line"
                           >
-                            <Edit3 size={11} color="#67635C" />
+                            <Edit3 size={11} color="#5B5952" />
                             <Text className="font-mono-bold text-[10px] text-ink-2">
                               EDIT
                             </Text>
@@ -637,7 +637,7 @@ export default function CaptureScreen() {
                           }
                           onFocus={() => scrollTurnIntoView(turn.id, 'followup')}
                           placeholder="Quick reply (optional)…"
-                          placeholderTextColor="#757069"
+                          placeholderTextColor="#6E6B63"
                           className="font-body text-body-sm text-ink bg-surface border border-line rounded-DEFAULT px-gutter-sm py-1.5"
                         />
                         <View className="flex-row gap-gutter-sm">
@@ -688,7 +688,7 @@ export default function CaptureScreen() {
 
             {isSubmitting && (
               <View className="self-start bg-surface border border-line rounded-lg px-gutter-md py-gutter-sm flex-row items-center gap-gutter-sm">
-                <ActivityIndicator color="#B84E1E" size="small" />
+                <ActivityIndicator color="#C24B27" size="small" />
                 <Text className="font-body text-body-sm text-ink-2">
                   Thinking…
                 </Text>
@@ -745,7 +745,7 @@ export default function CaptureScreen() {
                     onSubmitEditing={() => void submitText()}
                     returnKeyType="send"
                     placeholder="Reply or log a thought…"
-                    placeholderTextColor="#757069"
+                    placeholderTextColor="#6E6B63"
                     className="flex-1 min-w-0 font-body text-body-md text-ink p-0"
                   />
                   {textInput.trim() ? (
@@ -754,7 +754,7 @@ export default function CaptureScreen() {
                       disabled={isSubmitting}
                       className="w-8 h-8 rounded-full bg-primary items-center justify-center shrink-0"
                     >
-                      <Send size={14} color="#FFFCF6" />
+                      <Send size={14} color="#FFFDF8" />
                     </Pressable>
                   ) : null}
                 </View>

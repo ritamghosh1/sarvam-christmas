@@ -7,7 +7,7 @@ import {
   Plus,
   Sparkles,
 } from 'lucide-react-native';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -18,6 +18,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BookCover } from '../components/BookCover';
 import { LanguagePickerModal } from '../components/LanguagePicker';
+import { RecommendedBookDetailModal } from '../components/RecommendedBookDetailModal';
 import {
   GENRE_OPTIONS,
   RecommendedBook,
@@ -60,6 +61,7 @@ export default function OnboardingScreen() {
     setPreferredGenres,
     completeOnboarding,
     submitIntakeTurn,
+    fetchOnboardingRecommendations,
     books,
   } = useMarginStore();
 
@@ -75,6 +77,10 @@ export default function OnboardingScreen() {
   const [addingId, setAddingId] = useState<string | null>(null);
   const [addedIds, setAddedIds] = useState<Record<string, boolean>>({});
   const [actionError, setActionError] = useState<string | null>(null);
+  const [liveRecs, setLiveRecs] = useState<RecommendedBook[] | null>(null);
+  const [recSource, setRecSource] = useState<'sarvam_ai' | 'fallback'>('sarvam_ai');
+  const [loadingRecs, setLoadingRecs] = useState(false);
+  const [selectedRecBook, setSelectedRecBook] = useState<RecommendedBook | null>(null);
 
   const primaryLangOptions = useMemo(
     () => PRIMARY_LANG_CODES.map((code) => getLanguageOption(code)),
@@ -84,10 +90,31 @@ export default function OnboardingScreen() {
   const isCustomLang = !PRIMARY_LANG_CODES.includes(selectedLang);
 
   const existingTitles = useMemo(() => books.map((b) => b.title), [books]);
-  const recommendations = useMemo(
+  const fallbackRecommendations = useMemo(
     () => getOnboardingRecommendations(selectedGenres, existingTitles, 6),
     [selectedGenres, existingTitles]
   );
+
+  useEffect(() => {
+    if (step !== 3) return;
+    let cancelled = false;
+    setLoadingRecs(true);
+    void fetchOnboardingRecommendations(selectedGenres, 6)
+      .then((res) => {
+        if (!cancelled) {
+          setLiveRecs(res.items);
+          setRecSource(res.source);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingRecs(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [step, selectedGenres, fetchOnboardingRecommendations]);
+
+  const recommendations = liveRecs ?? (loadingRecs ? [] : fallbackRecommendations);
 
   const toggleGenre = (id: string) => {
     setSelectedGenres((prev) =>
@@ -191,7 +218,7 @@ export default function OnboardingScreen() {
                 }`}
               >
                 {done ? (
-                  <Check size={12} color="#004340" strokeWidth={2.6} />
+                  <Check size={12} color="#122B28" strokeWidth={2.6} />
                 ) : (
                   <Text
                     numberOfLines={1}
@@ -258,7 +285,7 @@ export default function OnboardingScreen() {
                     </Text>
                     {selected && (
                       <View className="w-4 h-4 rounded-full bg-secondary items-center justify-center">
-                        <Check size={10} color="#172726" strokeWidth={3} />
+                        <Check size={10} color="#1A2422" strokeWidth={3} />
                       </View>
                     )}
                   </View>
@@ -284,7 +311,7 @@ export default function OnboardingScreen() {
             }`}
           >
             <View className="flex-row items-center gap-2.5 flex-1 min-w-0">
-              <Globe size={17} color="#005552" strokeWidth={2} />
+              <Globe size={17} color="#183834" strokeWidth={2} />
               <View className="flex-1 min-w-0">
                 <Text className="font-label text-label-md text-ink">
                   {isCustomLang
@@ -298,7 +325,7 @@ export default function OnboardingScreen() {
                 </Text>
               </View>
             </View>
-            <ArrowRight size={16} color="#005552" />
+            <ArrowRight size={16} color="#183834" />
           </Pressable>
 
           <View className="flex-row justify-end pt-2 border-t border-line">
@@ -308,13 +335,13 @@ export default function OnboardingScreen() {
               className="flex-row items-center gap-2 px-6 py-3.5 rounded-md bg-primary active:opacity-90"
             >
               {savingLang ? (
-                <ActivityIndicator color="#FFFCF6" size="small" />
+                <ActivityIndicator color="#FFFDF8" size="small" />
               ) : (
                 <>
                   <Text className="font-label text-label-lg text-on-primary">
                     Continue
                   </Text>
-                  <ArrowRight size={16} color="#FFFCF6" strokeWidth={2.2} />
+                  <ArrowRight size={16} color="#FFFDF8" strokeWidth={2.2} />
                 </>
               )}
             </Pressable>
@@ -366,7 +393,7 @@ export default function OnboardingScreen() {
                     </Text>
                     {selected && (
                       <View className="w-4 h-4 rounded-full bg-secondary items-center justify-center">
-                        <Check size={10} color="#172726" strokeWidth={3} />
+                        <Check size={10} color="#1A2422" strokeWidth={3} />
                       </View>
                     )}
                   </View>
@@ -388,7 +415,7 @@ export default function OnboardingScreen() {
               onPress={() => setStep(1)}
               className="flex-row items-center gap-1.5 px-4 py-3 rounded-md bg-surface-2 border border-line"
             >
-              <ArrowLeft size={15} color="#172726" />
+              <ArrowLeft size={15} color="#1A2422" />
               <Text className="font-label text-label-md text-ink">Back</Text>
             </Pressable>
 
@@ -401,7 +428,7 @@ export default function OnboardingScreen() {
               <Text className="font-label text-label-lg text-on-primary">
                 See Recommendations
               </Text>
-              <ArrowRight size={16} color="#FFFCF6" strokeWidth={2.2} />
+              <ArrowRight size={16} color="#FFFDF8" strokeWidth={2.2} />
             </Pressable>
           </View>
         </View>
@@ -412,10 +439,14 @@ export default function OnboardingScreen() {
         <View className="gap-5">
           <View className="gap-2">
             <View className="flex-row items-center gap-2 flex-wrap">
-              <View className="flex-row items-center gap-1 px-2.5 py-1 rounded-full bg-terracotta-soft border border-terracotta/25">
-                <Sparkles size={11} color="#B84E1E" />
-                <Text className="font-mono-bold text-[10px] tracking-[0.5px] text-on-terracotta-soft uppercase">
-                  Genre Recommendations · Preview UI
+              <View className="flex-row items-center gap-1 px-2.5 py-1 rounded-full bg-primary-soft border border-primary/25">
+                <Sparkles size={11} color="#183834" />
+                <Text className="font-mono-bold text-[10px] tracking-[0.5px] text-on-primary-soft uppercase">
+                  {loadingRecs
+                    ? 'Curating with Sarvam AI...'
+                    : recSource === 'sarvam_ai'
+                    ? 'Sarvam AI Recommendations'
+                    : 'Genre Recommendations'}
                 </Text>
               </View>
             </View>
@@ -435,15 +466,27 @@ export default function OnboardingScreen() {
             </View>
           )}
 
+          {loadingRecs && liveRecs === null ? (
+            <View className="bg-background border border-line rounded-xl py-12 px-6 items-center justify-center gap-3">
+              <ActivityIndicator size="small" color="#183834" />
+              <Text className="font-headline text-title-md text-ink">
+                Finding your recommendations...
+              </Text>
+              <Text className="font-body text-body-sm text-muted text-center">
+                Curating books from your chosen genres and language with Sarvam AI.
+              </Text>
+            </View>
+          ) : (
           <View className="flex-row flex-wrap gap-3">
             {recommendations.map((rec) => {
               const isAdded = Boolean(addedIds[rec.id]);
               const isAdding = addingId === rec.id;
               return (
-                <View
+                <Pressable
                   key={rec.id}
+                  onPress={() => setSelectedRecBook(rec)}
                   style={{ width: isDesktopWeb ? '48.8%' : '100%' }}
-                  className="bg-background border border-line rounded-lg p-3.5 flex-row gap-3.5 items-start"
+                  className="bg-background border border-line rounded-lg p-3.5 flex-row gap-3.5 items-start active:bg-surface-2 web-card-hover"
                 >
                   <BookCover
                     book={recommendedToBookStub(rec)}
@@ -476,18 +519,21 @@ export default function OnboardingScreen() {
                     >
                       {rec.reason}
                     </Text>
-                    <View className="pt-1">
+                    <View className="pt-1 flex-row items-center justify-between gap-2">
                       <Pressable
-                        onPress={() => void handleAddBook(rec)}
+                        onPress={(e) => {
+                          e.stopPropagation();
+                          void handleAddBook(rec);
+                        }}
                         disabled={isAdded || isAdding}
-                        className={`self-start flex-row items-center gap-1.5 px-3 py-1.5 rounded-md border ${
+                        className={`flex-row items-center gap-1.5 px-3 py-1.5 rounded-md border ${
                           isAdded
                             ? 'bg-success-soft border-success/30'
                             : 'bg-surface border-line active:bg-primary-soft'
                         }`}
                       >
                         {isAdding ? (
-                          <ActivityIndicator size="small" color="#005552" />
+                          <ActivityIndicator size="small" color="#183834" />
                         ) : isAdded ? (
                           <>
                             <Check size={12} color="#1B5E37" strokeWidth={2.6} />
@@ -497,26 +543,30 @@ export default function OnboardingScreen() {
                           </>
                         ) : (
                           <>
-                            <Plus size={12} color="#005552" strokeWidth={2.4} />
+                            <Plus size={12} color="#183834" strokeWidth={2.4} />
                             <Text className="font-label text-label-sm text-primary">
                               Start Reading
                             </Text>
                           </>
                         )}
                       </Pressable>
+                      <Text className="font-mono text-[10px] text-primary">
+                        Details →
+                      </Text>
                     </View>
                   </View>
-                </View>
+                </Pressable>
               );
             })}
           </View>
+          )}
 
           <View className="flex-row flex-wrap items-center justify-between pt-2 border-t border-line gap-3">
             <Pressable
               onPress={() => setStep(2)}
               className="flex-row items-center gap-1.5 px-4 py-3 rounded-md bg-surface-2 border border-line"
             >
-              <ArrowLeft size={15} color="#172726" />
+              <ArrowLeft size={15} color="#1A2422" />
               <Text className="font-label text-label-md text-ink">Genres</Text>
             </Pressable>
 
@@ -529,7 +579,7 @@ export default function OnboardingScreen() {
               <Text className="font-label text-label-lg text-on-inverse">
                 Enter My Reading Desk
               </Text>
-              <ArrowRight size={16} color="#FFFCF6" strokeWidth={2.2} />
+              <ArrowRight size={16} color="#FFFDF8" strokeWidth={2.2} />
             </Pressable>
           </View>
         </View>
@@ -553,7 +603,7 @@ export default function OnboardingScreen() {
             className="w-full bg-surface border border-line rounded-xl p-8"
             style={{
               maxWidth: 820,
-              shadowColor: '#172726',
+              shadowColor: '#1A2422',
               shadowOpacity: 0.06,
               shadowRadius: 20,
               shadowOffset: { width: 0, height: 6 },
@@ -573,6 +623,14 @@ export default function OnboardingScreen() {
         onClose={() => setLangModalVisible(false)}
         title="All Sarvam Languages"
         subtitle="Pick the language Theia listens for and responds in."
+      />
+      <RecommendedBookDetailModal
+        book={selectedRecBook}
+        visible={Boolean(selectedRecBook)}
+        isAdding={selectedRecBook ? addingId === selectedRecBook.id : false}
+        isAdded={selectedRecBook ? Boolean(addedIds[selectedRecBook.id]) : false}
+        onClose={() => setSelectedRecBook(null)}
+        onStartReading={handleAddBook}
       />
     </SafeAreaView>
   );

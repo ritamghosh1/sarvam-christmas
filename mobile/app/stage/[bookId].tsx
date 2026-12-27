@@ -89,8 +89,8 @@ function ThoughtCard({
           >
             <Pin
               size={18}
-              color={note.pinned ? '#B84E1E' : '#757069'}
-              fill={note.pinned ? '#B84E1E' : 'transparent'}
+              color={note.pinned ? '#C24B27' : '#6E6B63'}
+              fill={note.pinned ? '#C24B27' : 'transparent'}
               strokeWidth={1.9}
             />
           </Pressable>
@@ -339,7 +339,7 @@ export default function StagingAreaScreen() {
               <RefreshControl
                 refreshing={refreshing}
                 onRefresh={handleRefresh}
-                tintColor="#005552"
+                tintColor="#183834"
               />
             }
           >

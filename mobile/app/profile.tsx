@@ -191,7 +191,7 @@ export default function ProfileScreen() {
                 {initials}
               </Text>
             ) : (
-              <User size={28} color="#005552" />
+              <User size={28} color="#183834" />
             )}
           </View>
 
@@ -204,7 +204,7 @@ export default function ProfileScreen() {
             </Text>
             {location.trim() ? (
               <View className="flex-row items-center gap-1">
-                <MapPin size={12} color="#67635C" />
+                <MapPin size={12} color="#5B5952" />
                 <Text className="font-body text-body-sm text-ink-2">
                   {location.trim()}
                 </Text>
@@ -266,7 +266,7 @@ export default function ProfileScreen() {
                 }
               }}
               placeholder="Your name"
-              placeholderTextColor="#757069"
+              placeholderTextColor="#6E6B63"
               className="font-body text-body-md text-ink bg-background border border-line rounded-DEFAULT px-gutter-md py-gutter-sm"
             />
           </View>
@@ -290,7 +290,7 @@ export default function ProfileScreen() {
                 }
               }}
               placeholder="https://..."
-              placeholderTextColor="#757069"
+              placeholderTextColor="#6E6B63"
               autoCapitalize="none"
               className="font-body text-body-sm text-ink bg-background border border-line rounded-DEFAULT px-gutter-md py-gutter-sm"
             />
@@ -315,7 +315,7 @@ export default function ProfileScreen() {
                 }
               }}
               placeholder="City, Country"
-              placeholderTextColor="#757069"
+              placeholderTextColor="#6E6B63"
               className="font-body text-body-md text-ink bg-background border border-line rounded-DEFAULT px-gutter-md py-gutter-sm"
             />
           </View>
@@ -337,7 +337,7 @@ export default function ProfileScreen() {
                 }
               }}
               placeholder="What genres or authors keep you up reading?"
-              placeholderTextColor="#757069"
+              placeholderTextColor="#6E6B63"
               multiline
               className="font-body text-body-md text-ink bg-background border border-line rounded-DEFAULT px-gutter-md py-gutter-sm"
             />
@@ -347,7 +347,7 @@ export default function ProfileScreen() {
         {/* Language & Voice Preferences */}
         <View className="bg-surface border border-line rounded-lg p-gutter-lg gap-gutter-md">
           <View className="flex-row items-center gap-gutter-xs">
-            <Mic size={16} color="#B84E1E" strokeWidth={2} />
+            <Mic size={16} color="#C24B27" strokeWidth={2} />
             <Text className="font-title text-title-md text-ink">
               Language &amp; Voice
             </Text>
@@ -362,7 +362,7 @@ export default function ProfileScreen() {
               className="flex-row items-center justify-between gap-gutter-sm bg-background border border-line rounded-md px-gutter-md py-3 active:bg-surface-2"
             >
               <View className="flex-row items-center gap-gutter-sm flex-1 min-w-0">
-                <Globe size={16} color="#005552" />
+                <Globe size={16} color="#183834" />
                 <View className="flex-1 min-w-0">
                   <Text
                     className="font-label text-label-md text-ink"
@@ -378,7 +378,7 @@ export default function ProfileScreen() {
                   </Text>
                 </View>
               </View>
-              <ChevronDown size={16} color="#67635C" className="shrink-0" />
+              <ChevronDown size={16} color="#5B5952" className="shrink-0" />
             </Pressable>
           </View>
 
@@ -425,7 +425,7 @@ export default function ProfileScreen() {
             className="flex-row items-center justify-between gap-gutter-sm pt-gutter-sm border-t border-line"
           >
             <View className="flex-row items-center gap-gutter-sm flex-1 min-w-0">
-              <Volume2 size={18} color="#005552" strokeWidth={1.9} />
+              <Volume2 size={18} color="#183834" strokeWidth={1.9} />
               <View className="flex-1 min-w-0">
                 <Text className="font-label text-label-md text-ink">
                   Speak replies automatically
@@ -461,7 +461,7 @@ export default function ProfileScreen() {
           }`}
         >
           {saving ? (
-            <ActivityIndicator color="#FFFCF6" />
+            <ActivityIndicator color="#FFFDF8" />
           ) : (
             <Text className="font-label text-label-lg text-on-primary">
               Save Profile &amp; Voice
@@ -476,7 +476,7 @@ export default function ProfileScreen() {
           }}
           className="flex-row items-center justify-center gap-gutter-xs py-gutter-md rounded-md bg-surface border border-line"
         >
-          <LogOut size={15} color="#67635C" strokeWidth={2} />
+          <LogOut size={15} color="#5B5952" strokeWidth={2} />
           <Text className="font-label text-label-md text-ink-2">Sign out</Text>
         </Pressable>
         </ScrollView>

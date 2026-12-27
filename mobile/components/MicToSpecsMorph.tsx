@@ -117,7 +117,7 @@ export function MicToSpecsOverlay({ visible, onComplete }: MicToSpecsOverlayProp
     backgroundColor: interpolateColor(
       morph.value,
       [0, 0.55, 1],
-      ['#B84E1E', '#5D5239', '#005552']
+      ['#C24B27', '#5D5239', '#183834']
     ),
   }));
 
@@ -127,14 +127,14 @@ export function MicToSpecsOverlay({ visible, onComplete }: MicToSpecsOverlayProp
     borderColor: interpolateColor(
       morph.value,
       [0, 1],
-      ['#B84E1E', '#005552']
+      ['#C24B27', '#183834']
     ),
   }));
 
   const secondRingStyle = useAnimatedStyle(() => ({
     opacity: interpolate(ring.value, [0, 0.35, 1], [0, 0.18, 0]),
     transform: [{ scale: interpolate(ring.value, [0, 1], [0.75, 1.65]) }],
-    borderColor: '#DEAD55',
+    borderColor: '#D4A148',
   }));
 
   const captionStyle = useAnimatedStyle(() => ({
@@ -269,8 +269,8 @@ export function MicToSpecsOverlay({ visible, onComplete }: MicToSpecsOverlayProp
             {/* Mic Capsule */}
             <AnimatedRect
               animatedProps={micCapsuleProps}
-              fill="#FFFCF6"
-              stroke="#FFFCF6"
+              fill="#FFFDF8"
+              stroke="#FFFDF8"
               strokeWidth={1.5}
             />
 
@@ -278,7 +278,7 @@ export function MicToSpecsOverlay({ visible, onComplete }: MicToSpecsOverlayProp
             <AnimatedPath
               animatedProps={micCradleProps}
               d="M28 18 A12 11 0 0 0 52 18"
-              stroke="#FFFCF6"
+              stroke="#FFFDF8"
               strokeWidth={2.5}
               strokeLinecap="round"
               strokeDasharray="36"
@@ -289,7 +289,7 @@ export function MicToSpecsOverlay({ visible, onComplete }: MicToSpecsOverlayProp
               animatedProps={micStemProps}
               x1={40}
               x2={40}
-              stroke="#FFFCF6"
+              stroke="#FFFDF8"
               strokeWidth={2.5}
               strokeLinecap="round"
             />
@@ -297,7 +297,7 @@ export function MicToSpecsOverlay({ visible, onComplete }: MicToSpecsOverlayProp
               animatedProps={micFootProps}
               y1={37}
               y2={37}
-              stroke="#FFFCF6"
+              stroke="#FFFDF8"
               strokeWidth={2.5}
               strokeLinecap="round"
             />
@@ -305,22 +305,22 @@ export function MicToSpecsOverlay({ visible, onComplete }: MicToSpecsOverlayProp
             {/* Reading Specs — Left & Right Round Lenses */}
             <AnimatedCircle
               animatedProps={leftLensProps}
-              stroke="#FFFCF6"
+              stroke="#FFFDF8"
               strokeWidth={2.5}
-              fill="#FFFCF6"
+              fill="#FFFDF8"
             />
             <AnimatedCircle
               animatedProps={rightLensProps}
-              stroke="#FFFCF6"
+              stroke="#FFFDF8"
               strokeWidth={2.5}
-              fill="#FFFCF6"
+              fill="#FFFDF8"
             />
 
             {/* Curved Nose Bridge */}
             <AnimatedPath
               animatedProps={bridgeProps}
               d="M36 23.5 Q40 19 44 23.5"
-              stroke="#FFFCF6"
+              stroke="#FFFDF8"
               strokeWidth={2.5}
               strokeLinecap="round"
               strokeDasharray="14"
@@ -330,7 +330,7 @@ export function MicToSpecsOverlay({ visible, onComplete }: MicToSpecsOverlayProp
             <AnimatedPath
               animatedProps={leftArmProps}
               d="M13 22.5 L6 19.5"
-              stroke="#FFFCF6"
+              stroke="#FFFDF8"
               strokeWidth={2.5}
               strokeLinecap="round"
               strokeDasharray="12"
@@ -338,7 +338,7 @@ export function MicToSpecsOverlay({ visible, onComplete }: MicToSpecsOverlayProp
             <AnimatedPath
               animatedProps={rightArmProps}
               d="M67 22.5 L74 19.5"
-              stroke="#FFFCF6"
+              stroke="#FFFDF8"
               strokeWidth={2.5}
               strokeLinecap="round"
               strokeDasharray="12"
@@ -350,14 +350,14 @@ export function MicToSpecsOverlay({ visible, onComplete }: MicToSpecsOverlayProp
               cx={13.5}
               cy={22.5}
               r={1.3}
-              fill="#DEAD55"
+              fill="#D4A148"
             />
             <AnimatedCircle
               animatedProps={hingeProps}
               cx={66.5}
               cy={22.5}
               r={1.3}
-              fill="#DEAD55"
+              fill="#D4A148"
             />
 
             {/* Warm Gold Lens Glints */}
@@ -365,7 +365,7 @@ export function MicToSpecsOverlay({ visible, onComplete }: MicToSpecsOverlayProp
               animatedProps={leftGlintProps}
               y1={20}
               y2={28}
-              stroke="#DEAD55"
+              stroke="#D4A148"
               strokeWidth={1.8}
               strokeLinecap="round"
             />
@@ -373,7 +373,7 @@ export function MicToSpecsOverlay({ visible, onComplete }: MicToSpecsOverlayProp
               animatedProps={rightGlintProps}
               y1={20}
               y2={28}
-              stroke="#DEAD55"
+              stroke="#D4A148"
               strokeWidth={1.8}
               strokeLinecap="round"
             />
@@ -408,7 +408,7 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#172726',
+    shadowColor: '#1A2422',
     shadowOpacity: 0.16,
     shadowRadius: 20,
     shadowOffset: { width: 0, height: 8 },

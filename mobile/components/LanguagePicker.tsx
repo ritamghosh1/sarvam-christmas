@@ -94,23 +94,23 @@ export function LanguagePickerModal({
                 accessibilityLabel="Close language picker"
                 className="w-8 h-8 rounded-full bg-surface border border-line items-center justify-center shrink-0"
               >
-                <X size={16} color="#172726" />
+                <X size={16} color="#1A2422" />
               </Pressable>
             </View>
 
             <View className="flex-row items-center gap-gutter-sm bg-surface border border-line rounded-md px-gutter-md py-2.5">
-              <Search size={15} color="#757069" />
+              <Search size={15} color="#6E6B63" />
               <TextInput
                 value={query}
                 onChangeText={setQuery}
                 placeholder="Search Bengali, Hindi, Tamil, English..."
-                placeholderTextColor="#757069"
+                placeholderTextColor="#6E6B63"
                 autoCorrect={false}
                 className="flex-1 min-w-0 font-body text-body-md text-ink p-0"
               />
               {query.length > 0 && (
                 <Pressable onPress={() => setQuery('')}>
-                  <X size={14} color="#757069" />
+                  <X size={14} color="#6E6B63" />
                 </Pressable>
               )}
             </View>
@@ -173,7 +173,7 @@ export function LanguagePickerModal({
                       {selected && (
                         <Check
                           size={17}
-                          color="#005552"
+                          color="#183834"
                           strokeWidth={2.5}
                           className="shrink-0"
                         />

@@ -73,6 +73,7 @@ export default function AgentHomeScreen() {
     setActiveBookId,
     updateBook,
     submitIntakeTurn,
+    fetchNextRecommendations,
     profile,
     preferredGenres,
     getNotesForBook,
@@ -104,6 +105,9 @@ export default function AgentHomeScreen() {
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [recommendationsOpen, setRecommendationsOpen] = useState(false);
   const [modalRecommendations, setModalRecommendations] = useState<RecommendedBook[]>([]);
+  const [modalRecSource, setModalRecSource] = useState<'sarvam_ai' | 'fallback'>('fallback');
+  const [modalRecLoading, setModalRecLoading] = useState(false);
+  const [modalRecBasis, setModalRecBasis] = useState<string | null>(null);
   const [visibleNotesLimit, setVisibleNotesLimit] = useState(INITIAL_NOTES_LIMIT);
 
   // Redirect newly registered users into the 3-step onboarding flow
@@ -209,7 +213,7 @@ export default function AgentHomeScreen() {
   if (!authReady || (isAuthenticated && needsOnboarding)) {
     return (
       <SafeAreaView className="flex-1 bg-background items-center justify-center">
-        <ActivityIndicator color="#005552" size="large" />
+        <ActivityIndicator color="#183834" size="large" />
       </SafeAreaView>
     );
   }
@@ -229,7 +233,7 @@ export default function AgentHomeScreen() {
         className="bg-surface border border-line rounded-xl p-gutter-xl gap-gutter-md w-full"
         style={{
           maxWidth: 440,
-          shadowColor: '#172726',
+          shadowColor: '#1A2422',
           shadowOpacity: 0.06,
           shadowRadius: 16,
           shadowOffset: { width: 0, height: 6 },
@@ -293,7 +297,7 @@ export default function AgentHomeScreen() {
               value={displayName}
               onChangeText={setDisplayName}
               placeholder="Your name"
-              placeholderTextColor="#757069"
+              placeholderTextColor="#6E6B63"
               autoCapitalize="words"
               className="font-body text-body-md text-ink bg-background border border-line rounded-md px-gutter-md py-3"
             />
@@ -308,7 +312,7 @@ export default function AgentHomeScreen() {
             value={email}
             onChangeText={setEmail}
             placeholder="you@example.com"
-            placeholderTextColor="#757069"
+            placeholderTextColor="#6E6B63"
             autoCapitalize="none"
             keyboardType="email-address"
             className="font-body text-body-md text-ink bg-background border border-line rounded-md px-gutter-md py-3"
@@ -326,7 +330,7 @@ export default function AgentHomeScreen() {
               placeholder={
                 authMode === 'register' ? 'At least 6 characters' : 'Enter password'
               }
-              placeholderTextColor="#757069"
+              placeholderTextColor="#6E6B63"
               secureTextEntry={!showPassword}
               onSubmitEditing={() => void handleAuthSubmit()}
               className="flex-1 font-body text-body-md text-ink py-3"
@@ -336,9 +340,9 @@ export default function AgentHomeScreen() {
               className="pl-2 py-2"
             >
               {showPassword ? (
-                <EyeOff size={17} color="#67635C" />
+                <EyeOff size={17} color="#5B5952" />
               ) : (
-                <Eye size={17} color="#67635C" />
+                <Eye size={17} color="#5B5952" />
               )}
             </Pressable>
           </View>
@@ -360,7 +364,7 @@ export default function AgentHomeScreen() {
           }`}
         >
           {signingIn ? (
-            <ActivityIndicator color="#FFFCF6" />
+            <ActivityIndicator color="#FFFDF8" />
           ) : (
             <Text className="font-label text-label-lg text-on-primary">
               {authMode === 'register' ? 'Continue →' : 'Sign In'}
@@ -399,7 +403,7 @@ export default function AgentHomeScreen() {
                 style={{
                   width: 56,
                   height: 2,
-                  backgroundColor: '#DEAD55',
+                  backgroundColor: '#D4A148',
                   borderRadius: 999,
                 }}
               />
@@ -429,7 +433,7 @@ export default function AgentHomeScreen() {
                     <MonoBadge label="THEORY" tone="surface" />
                   </View>
                   <View className="flex-row items-center gap-1 px-2 py-0.5 rounded-full bg-terracotta-soft">
-                    <Mic size={10} color="#B84E1E" />
+                    <Mic size={10} color="#C24B27" />
                     <Text className="font-mono-bold text-[9px] text-on-terracotta-soft uppercase">
                       Voice Note
                     </Text>
@@ -513,7 +517,7 @@ export default function AgentHomeScreen() {
                 style={{
                   width: 40,
                   height: 2,
-                  backgroundColor: '#DEAD55',
+                  backgroundColor: '#D4A148',
                   borderRadius: 999,
                 }}
               />
@@ -528,7 +532,7 @@ export default function AgentHomeScreen() {
             {authCard}
 
             <View className="flex-row flex-wrap items-center justify-center gap-1.5">
-              <Sparkles size={13} color="#B84E1E" />
+              <Sparkles size={13} color="#C24B27" />
               <Text
                 className="font-body text-body-sm text-muted text-center"
                 style={{ flexShrink: 1 }}
@@ -593,8 +597,24 @@ export default function AgentHomeScreen() {
 
   const openRecommendationsModal = () => {
     setRecActionError(null);
-    setModalRecommendations(homeRecommendations);
+    setModalRecommendations([]);
+    setModalRecBasis('Analyzing your shelf and reading taste...');
+    setModalRecSource('sarvam_ai');
     setRecommendationsOpen(true);
+    setModalRecLoading(true);
+    void fetchNextRecommendations({
+      completedBook: latestFinishedBook,
+      genres: preferredGenres,
+      limit: 4,
+    })
+      .then((res) => {
+        setModalRecommendations(res.items);
+        setModalRecSource(res.source);
+        setModalRecBasis(res.basisSubtitle);
+      })
+      .finally(() => {
+        setModalRecLoading(false);
+      });
   };
 
   const closeRecommendationsModal = () => {
@@ -704,7 +724,7 @@ export default function AgentHomeScreen() {
               accessibilityLabel="Load more notes"
               className="self-center flex-row items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-surface border border-line active:bg-surface-2"
             >
-              <ChevronDown size={14} color="#005552" strokeWidth={2.2} />
+              <ChevronDown size={14} color="#183834" strokeWidth={2.2} />
               <Text className="font-label text-label-sm text-primary">
                 More ({remainingNotesCount})
               </Text>
@@ -717,7 +737,7 @@ export default function AgentHomeScreen() {
                 accessibilityLabel="Show fewer notes"
                 className="self-center flex-row items-center gap-1 px-3 py-1 rounded-full bg-surface border border-line active:bg-surface-2"
               >
-                <ChevronUp size={13} color="#67635C" strokeWidth={2.2} />
+                <ChevronUp size={13} color="#5B5952" strokeWidth={2.2} />
                 <Text className="font-label text-[11px] text-ink-2">
                   Show less
                 </Text>
@@ -750,7 +770,7 @@ export default function AgentHomeScreen() {
           <RefreshControl
             refreshing={isLoading}
             onRefresh={() => void refreshBootstrap()}
-            tintColor="#005552"
+            tintColor="#183834"
           />
         }
       >
@@ -801,7 +821,7 @@ export default function AgentHomeScreen() {
               accessibilityLabel="Open book recommendations"
               className="flex-row items-center gap-1 px-2.5 py-2 rounded-full bg-terracotta-soft border border-terracotta/25 active:opacity-90 shrink-0"
             >
-              <Sparkles size={13} color="#B84E1E" />
+              <Sparkles size={13} color="#C24B27" />
               <Text className="font-label text-label-sm text-on-terracotta-soft">
                 Picks
               </Text>
@@ -816,7 +836,7 @@ export default function AgentHomeScreen() {
                 accessibilityLabel="Create new book"
                 className="flex-row items-center gap-1 px-2.5 py-2 rounded-full bg-primary active:opacity-90 shrink-0"
               >
-                <Plus size={14} color="#FFFCF6" strokeWidth={2.5} />
+                <Plus size={14} color="#FFFDF8" strokeWidth={2.5} />
                 <Text className="font-label text-label-sm text-on-primary">
                   New Book
                 </Text>
@@ -840,7 +860,7 @@ export default function AgentHomeScreen() {
         <StaggeredEntrance delay={40} className="gap-gutter-md">
           <View className="flex-row items-center justify-between gap-2 flex-wrap">
             <View className="flex-row items-center gap-1.5">
-              <BookOpen size={15} color="#005552" strokeWidth={2} />
+              <BookOpen size={15} color="#183834" strokeWidth={2} />
               <Text className="font-mono-bold text-[11px] tracking-[0.8px] text-ink uppercase">
                 Last Read Book
               </Text>
@@ -861,7 +881,7 @@ export default function AgentHomeScreen() {
                   {(heroBook.shortTitle ?? heroBook.title).slice(0, 20)} · Ch.{' '}
                   {heroBook.currentChapter}
                 </Text>
-                <ChevronDown size={14} color="#004340" />
+                <ChevronDown size={14} color="#122B28" />
               </EditorialPress>
             )}
           </View>
@@ -877,7 +897,7 @@ export default function AgentHomeScreen() {
               >
                 <View
                   style={{
-                    shadowColor: '#172726',
+                    shadowColor: '#1A2422',
                     shadowOpacity: 0.08,
                     shadowRadius: 14,
                     shadowOffset: { width: 0, height: 5 },
@@ -902,14 +922,14 @@ export default function AgentHomeScreen() {
                           </View>
                           {heroBook.rating ? (
                             <View className="flex-row items-center gap-0.5 px-2 py-0.5 rounded-full bg-background border border-secondary/50">
-                              <Star size={10} color="#DEAD55" fill="#DEAD55" />
+                              <Star size={10} color="#D4A148" fill="#D4A148" />
                               <Text className="font-mono-bold text-[9px] text-ink">
                                 {heroBook.rating}/5
                               </Text>
                             </View>
                           ) : null}
                         </View>
-                        <ChevronRight size={16} color="#757069" />
+                        <ChevronRight size={16} color="#6E6B63" />
                       </View>
 
                       <Text
@@ -942,7 +962,7 @@ export default function AgentHomeScreen() {
                       style={{ flexGrow: 1, minWidth: 78 }}
                       className="flex-row items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg bg-primary-soft"
                     >
-                      <Keyboard size={13} color="#004340" strokeWidth={2} />
+                      <Keyboard size={13} color="#122B28" strokeWidth={2} />
                       <Text className="font-label text-label-sm text-on-primary-soft">
                         Write
                       </Text>
@@ -955,7 +975,7 @@ export default function AgentHomeScreen() {
                       }}
                       className="flex-row items-center justify-center gap-1 px-2.5 py-2 rounded-lg bg-terracotta-soft shrink-0"
                     >
-                      <Headphones size={13} color="#B84E1E" strokeWidth={2} />
+                      <Headphones size={13} color="#C24B27" strokeWidth={2} />
                       <Text className="font-label text-label-sm text-on-terracotta-soft">
                         Recap
                       </Text>
@@ -969,7 +989,7 @@ export default function AgentHomeScreen() {
                       accessibilityLabel="Open review and post creation flow"
                       className="flex-row items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-primary shrink-0"
                     >
-                      <PenLine size={13} color="#FFFCF6" strokeWidth={2} />
+                      <PenLine size={13} color="#FFFDF8" strokeWidth={2} />
                       <Text className="font-label text-label-sm text-on-primary">
                         Create Review
                       </Text>
@@ -984,7 +1004,7 @@ export default function AgentHomeScreen() {
                         accessibilityLabel={`View draft for ${heroBook.title}`}
                         className="flex-row items-center justify-center gap-1 px-2.5 py-2 rounded-lg bg-surface-2 border border-line shrink-0"
                       >
-                        <BookOpen size={13} color="#172726" strokeWidth={2} />
+                        <BookOpen size={13} color="#1A2422" strokeWidth={2} />
                         <Text className="font-label text-[11px] text-ink">
                           View Draft
                         </Text>
@@ -997,10 +1017,10 @@ export default function AgentHomeScreen() {
                         className="flex-row items-center justify-center gap-1 px-2.5 py-2 rounded-lg bg-background border border-secondary/70 shrink-0"
                       >
                         {finishingBookId === heroBook.id ? (
-                          <ActivityIndicator size="small" color="#172726" />
+                          <ActivityIndicator size="small" color="#1A2422" />
                         ) : (
                           <>
-                            <CheckCircle2 size={13} color="#172726" strokeWidth={2} />
+                            <CheckCircle2 size={13} color="#1A2422" strokeWidth={2} />
                             <Text className="font-label text-[11px] text-ink">
                               Finish
                             </Text>
@@ -1025,7 +1045,7 @@ export default function AgentHomeScreen() {
                         width: i === heroIdx ? 16 : 6,
                         height: 6,
                         borderRadius: 999,
-                        backgroundColor: i === heroIdx ? '#005552' : '#DFD9D0',
+                        backgroundColor: i === heroIdx ? '#183834' : '#D8CFC0',
                       }}
                     />
                   ))}
@@ -1035,7 +1055,7 @@ export default function AgentHomeScreen() {
           ) : (
             <View className="bg-surface border border-line rounded-xl p-gutter-lg items-center gap-gutter-md">
               <View className="w-12 h-12 rounded-full bg-surface-2 border border-line items-center justify-center">
-                <BookOpen size={22} color="#005552" />
+                <BookOpen size={22} color="#183834" />
               </View>
               <View className="items-center gap-1">
                 <Text className="font-headline text-headline-sm text-ink text-center">
@@ -1067,7 +1087,7 @@ export default function AgentHomeScreen() {
                   accessibilityLabel="Open book recommendations"
                   className="flex-row items-center gap-1.5 px-gutter-md py-2.5 rounded-full bg-surface-2 border border-line"
                 >
-                  <Sparkles size={13} color="#B84E1E" />
+                  <Sparkles size={13} color="#C24B27" />
                   <Text className="font-label text-label-md text-ink">
                     Picks
                   </Text>
@@ -1131,7 +1151,7 @@ export default function AgentHomeScreen() {
                     onPress={() => setNewBookOpen(false)}
                     className="w-8 h-8 rounded-full bg-surface border border-line items-center justify-center"
                   >
-                    <X size={16} color="#172726" />
+                    <X size={16} color="#1A2422" />
                   </Pressable>
                 </View>
 
@@ -1143,7 +1163,7 @@ export default function AgentHomeScreen() {
                     value={newBookTitle}
                     onChangeText={setNewBookTitle}
                     placeholder="e.g. Pather Panchali, Piranesi, Dune"
-                    placeholderTextColor="#757069"
+                    placeholderTextColor="#6E6B63"
                     className="font-body text-body-md text-ink bg-surface border border-line rounded-md px-gutter-md py-3"
                   />
                 </View>
@@ -1157,7 +1177,7 @@ export default function AgentHomeScreen() {
                       value={newBookAuthor}
                       onChangeText={setNewBookAuthor}
                       placeholder="Auto-fetched if blank"
-                      placeholderTextColor="#757069"
+                      placeholderTextColor="#6E6B63"
                       className="font-body text-body-md text-ink bg-surface border border-line rounded-md px-gutter-md py-3"
                     />
                   </View>
@@ -1170,7 +1190,7 @@ export default function AgentHomeScreen() {
                       onChangeText={setNewBookChapter}
                       keyboardType="number-pad"
                       placeholder="1"
-                      placeholderTextColor="#757069"
+                      placeholderTextColor="#6E6B63"
                       className="font-body text-body-md text-ink bg-surface border border-line rounded-md px-gutter-md py-3 text-center"
                     />
                   </View>
@@ -1190,7 +1210,7 @@ export default function AgentHomeScreen() {
                   }`}
                 >
                   {creatingBook ? (
-                    <ActivityIndicator color="#FFFCF6" />
+                    <ActivityIndicator color="#FFFDF8" />
                   ) : (
                     <Text className="font-label text-label-lg text-on-primary">
                       Add Book &amp; Open →
@@ -1233,7 +1253,7 @@ export default function AgentHomeScreen() {
                 onPress={() => setSwitcherOpen(false)}
                 className="w-8 h-8 rounded-full bg-surface border border-line items-center justify-center"
               >
-                <X size={16} color="#172726" />
+                <X size={16} color="#1A2422" />
               </Pressable>
             </View>
 
@@ -1266,7 +1286,7 @@ export default function AgentHomeScreen() {
                         Ch. {b.currentChapter} · {b.thoughtCount} notes
                       </Text>
                     </View>
-                    {selected && <Check size={17} color="#005552" strokeWidth={2.5} />}
+                    {selected && <Check size={17} color="#183834" strokeWidth={2.5} />}
                   </EditorialPress>
                 );
               })}
@@ -1279,7 +1299,7 @@ export default function AgentHomeScreen() {
                 }}
                 className="flex-row items-center justify-center gap-1.5 py-3 rounded-xl border border-dashed border-primary/50 bg-surface mt-1"
               >
-                <Plus size={15} color="#005552" />
+                <Plus size={15} color="#183834" />
                 <Text className="font-label text-label-md text-primary">
                   Start a New Book
                 </Text>
@@ -1292,10 +1312,10 @@ export default function AgentHomeScreen() {
       <RecommendationsModal
         visible={recommendationsOpen}
         onClose={closeRecommendationsModal}
-        recommendations={
-          recommendationsOpen ? modalRecommendations : homeRecommendations
-        }
-        basisSubtitle={recommendationsBasis}
+        recommendations={modalRecommendations}
+        basisSubtitle={modalRecBasis ?? recommendationsBasis}
+        source={modalRecSource}
+        loading={modalRecLoading}
         addingRecId={addingRecId}
         addedRecIds={addedRecIds}
         error={recActionError}

@@ -1,12 +1,16 @@
 {
   "expo": {
-    "name": "Margin",
+    "name": "Theia",
     "slug": "margin-reading-companion",
     "version": "0.1.0",
     "orientation": "portrait",
     "scheme": "margin",
     "userInterfaceStyle": "light",
-    "backgroundColor": "#FAF4EB",
+    "backgroundColor": "#F6EFE2",
+    "web": {
+      "bundler": "metro",
+      "output": "single"
+    },
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "app.margin.reader"
@@ -20,7 +24,7 @@
         "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"
       ],
       "adaptiveIcon": {
-        "backgroundColor": "#FAF4EB"
+        "backgroundColor": "#F6EFE2"
       }
     },
     "plugins": [

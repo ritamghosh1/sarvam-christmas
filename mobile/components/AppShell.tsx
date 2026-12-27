@@ -171,16 +171,16 @@ export function AppShell({
                   <Pressable
                     key={item.key}
                     onPress={item.onPress}
-                    className={`flex-row items-center justify-between px-3 py-2.5 rounded-md border ${
+                    className={`web-btn flex-row items-center justify-between px-3 py-2.5 rounded-md border ${
                       isActive
-                        ? 'bg-primary-soft border-primary/20'
+                        ? 'bg-primary-soft border-primary/25'
                         : 'bg-transparent border-transparent hover:bg-surface-2'
                     }`}
                   >
                     <View className="flex-row items-center gap-3">
                       <Icon
                         size={18}
-                        color={isActive ? '#005552' : '#67635C'}
+                        color={isActive ? '#183834' : '#5B5952'}
                         strokeWidth={isActive ? 2.2 : 1.8}
                       />
                       <Text
@@ -216,9 +216,9 @@ export function AppShell({
               <Pressable
                 onPress={handleMic}
                 accessibilityLabel="Talk to Theia"
-                className="flex-row items-center justify-center gap-2 py-3 rounded-md bg-terracotta active:opacity-90"
+                className="web-btn flex-row items-center justify-center gap-2 py-3 rounded-md bg-terracotta active:opacity-90"
                 style={{
-                  shadowColor: '#172726',
+                  shadowColor: '#1A2422',
                   shadowOpacity: 0.1,
                   shadowRadius: 8,
                   shadowOffset: { width: 0, height: 3 },
@@ -233,9 +233,9 @@ export function AppShell({
               <Pressable
                 onPress={() => router.push('/live')}
                 accessibilityLabel="Start live voice chat"
-                className="flex-row items-center justify-center gap-2 py-2.5 rounded-md bg-primary-soft border border-primary/20 active:opacity-90"
+                className="web-btn flex-row items-center justify-center gap-2 py-2.5 rounded-md bg-primary-soft border border-primary/30 active:opacity-90"
               >
-                <AudioWaveform size={16} color="#004340" strokeWidth={2.2} />
+                <AudioWaveform size={16} color="#122B28" strokeWidth={2.2} />
                 <Text className="font-label text-label-md text-on-primary-soft">
                   Live Voice
                 </Text>
@@ -245,9 +245,9 @@ export function AppShell({
                 <Pressable
                   onPress={onNewBookPress}
                   accessibilityLabel="Add new book"
-                  className="flex-row items-center justify-center gap-2 py-2.5 rounded-md bg-primary active:opacity-90"
+                  className="web-btn flex-row items-center justify-center gap-2 py-2.5 rounded-md bg-primary active:opacity-90"
                 >
-                  <Plus size={16} color="#FFFCF6" strokeWidth={2.4} />
+                  <Plus size={16} color="#FFFDF8" strokeWidth={2.4} />
                   <Text className="font-label text-label-md text-on-primary">
                     New Book
                   </Text>
@@ -310,7 +310,7 @@ export function AppShell({
         <View
           className="bg-surface border-t border-line px-gutter-md pt-2 pb-gutter-sm flex-row items-end justify-between"
           style={{
-            shadowColor: '#172726',
+            shadowColor: '#1A2422',
             shadowOpacity: 0.05,
             shadowRadius: 10,
             shadowOffset: { width: 0, height: -2 },
@@ -323,7 +323,7 @@ export function AppShell({
           >
             <Home
               size={20}
-              color={activeTab === 'home' ? '#005552' : '#67635C'}
+              color={activeTab === 'home' ? '#183834' : '#5B5952'}
               strokeWidth={activeTab === 'home' ? 2.2 : 1.8}
             />
             <Text
@@ -342,7 +342,7 @@ export function AppShell({
           >
             <BookMarked
               size={20}
-              color={activeTab === 'shelf' ? '#005552' : '#67635C'}
+              color={activeTab === 'shelf' ? '#183834' : '#5B5952'}
               strokeWidth={activeTab === 'shelf' ? 2.2 : 1.8}
             />
             <Text
@@ -362,7 +362,7 @@ export function AppShell({
                 accessibilityLabel="Start classic push-to-talk turn"
                 className="w-14 h-14 rounded-full bg-terracotta border-4 border-background items-center justify-center active:opacity-90"
                 style={{
-                  shadowColor: '#172726',
+                  shadowColor: '#1A2422',
                   shadowOpacity: 0.18,
                   shadowRadius: 10,
                   shadowOffset: { width: 0, height: 4 },
@@ -380,14 +380,14 @@ export function AppShell({
                 accessibilityLabel="Start live voice chat"
                 className="w-14 h-14 rounded-full bg-primary border-4 border-background items-center justify-center active:opacity-90"
                 style={{
-                  shadowColor: '#172726',
+                  shadowColor: '#1A2422',
                   shadowOpacity: 0.18,
                   shadowRadius: 10,
                   shadowOffset: { width: 0, height: 4 },
                   elevation: 5,
                 }}
               >
-                <AudioWaveform size={22} color="#FFFCF6" strokeWidth={2.2} />
+                <AudioWaveform size={22} color="#FFFDF8" strokeWidth={2.2} />
               </Pressable>
               <Text className="font-label text-[9px] text-primary">Live</Text>
             </View>
@@ -399,7 +399,7 @@ export function AppShell({
           >
             <Trophy
               size={20}
-              color={activeTab === 'tracker' ? '#005552' : '#67635C'}
+              color={activeTab === 'tracker' ? '#183834' : '#5B5952'}
               strokeWidth={activeTab === 'tracker' ? 2.2 : 1.8}
             />
             <Text
@@ -418,7 +418,7 @@ export function AppShell({
           >
             <User
               size={20}
-              color={activeTab === 'profile' ? '#005552' : '#67635C'}
+              color={activeTab === 'profile' ? '#183834' : '#5B5952'}
               strokeWidth={activeTab === 'profile' ? 2.2 : 1.8}
             />
             <Text

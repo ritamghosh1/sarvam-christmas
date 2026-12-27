@@ -1,6 +1,6 @@
 ---
-name: "Hearth — Margin Editorial"
-description: "Warm editorial paper design system for Margin, a voice-first AI reading companion and Letterboxd-style book review app."
+name: "Sanzo Wada #156 — Theia Editorial"
+description: "Warm 60-30-10 editorial design system for Theia, inspired by Sanzo Wada's A Dictionary of Color Combinations (#156)."
 ---
 
 ## Overview
@@ -9,41 +9,44 @@ Hearth is a calm, tactile, editorial light-mode design system inspired by fine b
 
 ## Colors
 
-The palette pairs warm cream paper (`#FAF4EB`) and crisp ivory cards (`#FFFDF9`) with deep ink (`#172726`) and warm stone (`#67635C`) text. Deep forest teal (`#005552`) anchors primary actions and active states, supported by muted gold (`#DEAD55`), dusty plum (`#9C698B`), and burnt terracotta (`#B84E1E`) for voice-capture accents and pinned highlights.
+The palette follows **Sanzo Wada Combination #156** using the **60 / 30 / 10 rule**:
+- **60% Dominant:** Ivory Buff (`#F6EFE2`) canvas & Porcelain Ivory (`#FFFDF8`) elevated cards.
+- **30% Secondary:** Deep Slate Green (`#183834` / `#122B28`), Warm Parchment (`#EAE1D1`), and Slate Ink (`#1A2422`).
+- **10% Accent:** Burnt Sienna (`#C24B27`) for live voice/highlights and Sanzo Ochre (`#D4A148`) for ratings, streaks, and verified badges.
 
 ```yaml
 colors:
-  primary: "#005552"
-  on-primary: "#FFFCF6"
-  primary-soft: "#D7F0ED"
-  on-primary-soft: "#004340"
-  secondary: "#DEAD55"
-  on-secondary: "#172726"
-  tertiary: "#9C698B"
-  on-tertiary: "#070C0C"
-  terracotta: "#B84E1E"
+  primary: "#183834"
+  on-primary: "#FFFDF8"
+  primary-soft: "#DCE8E4"
+  on-primary-soft: "#122B28"
+  secondary: "#D4A148"
+  on-secondary: "#1A2422"
+  tertiary: "#8E627E"
+  on-tertiary: "#FFFDF8"
+  terracotta: "#C24B27"
   on-terracotta: "#FFFFFF"
-  terracotta-soft: "#F9ECE6"
-  on-terracotta-soft: "#7A2F0D"
-  background: "#FAF4EB"
-  on-background: "#172726"
-  surface: "#FFFDF9"
-  on-surface: "#172726"
-  surface-2: "#F2ECE1"
-  on-surface-2: "#172726"
-  ink: "#172726"
-  ink-2: "#67635C"
-  muted: "#757069"
-  line: "#DFD9D0"
-  inverse: "#004340"
-  on-inverse: "#FFFCF6"
+  terracotta-soft: "#F8E8E1"
+  on-terracotta-soft: "#7E2D14"
+  background: "#F6EFE2"
+  on-background: "#1A2422"
+  surface: "#FFFDF8"
+  on-surface: "#1A2422"
+  surface-2: "#EAE1D1"
+  on-surface-2: "#1A2422"
+  ink: "#1A2422"
+  ink-2: "#5B5952"
+  muted: "#6E6B63"
+  line: "#D8CFC0"
+  inverse: "#122B28"
+  on-inverse: "#FFFDF8"
   success: "#217B44"
   on-success: "#FFFFFF"
-  success-soft: "#EAF4EE"
-  on-success-soft: "#1B5E37"
-  warning: "#AB6C00"
-  on-warning: "#0D0D0D"
-  danger: "#BE423F"
+  success-soft: "#E6F2EB"
+  on-success-soft: "#16522E"
+  warning: "#B07408"
+  on-warning: "#1A2422"
+  danger: "#B83D35"
   on-danger: "#FFFFFF"
 ```
 

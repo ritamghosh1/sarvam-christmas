@@ -35,7 +35,7 @@ export function BookCover({
         width,
         height,
         backgroundColor: bg,
-        borderColor: '#DFD9D0',
+        borderColor: '#D8CFC0',
         borderWidth: 1,
         borderRadius: radius,
         overflow: 'hidden',

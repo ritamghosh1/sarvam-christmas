@@ -3,12 +3,13 @@ import {
   ArrowUp,
   Check,
   CheckCircle2,
+  Copy,
   Globe,
   Mic,
   Share2,
   Sparkles,
 } from 'lucide-react-native';
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -37,9 +38,16 @@ import {
 } from '../../lib/types';
 
 const PLATFORMS: { key: DraftPlatform; label: string }[] = [
-  { key: 'letterboxd', label: 'Letterboxd Diary' },
+  { key: 'letterboxd', label: 'Universal Post' },
   { key: 'x_thread', label: 'X Thread' },
   { key: 'linkedin', label: 'LinkedIn' },
+];
+
+const QUICK_REVISIONS = [
+  'Make it shorter',
+  'Sound more casual',
+  'Stronger opening hook',
+  'Punchier ending',
 ];
 
 const INDIC_LANGS: { code: string; short: string; label: string }[] = [
@@ -63,6 +71,7 @@ export default function DraftReviewStudioScreen() {
     books,
     activeBook,
     getDraftsForBook,
+    getNotesForBook,
     generateDraft,
     addCommentRevision,
     updateBook,
@@ -77,6 +86,14 @@ export default function DraftReviewStudioScreen() {
     () => (book ? getDraftsForBook(book.id) : []),
     [book, getDraftsForBook]
   );
+  const includedNoteCount = useMemo(
+    () =>
+      book
+        ? getNotesForBook(book.id).filter((n) => n.includeInReview).length
+        : 0,
+    [book, getNotesForBook]
+  );
+  const autoTriggeredBookRef = useRef<string | null>(null);
 
   const [selectedVersion, setSelectedVersion] = useState<number | null>(null);
   const [platform, setPlatform] = useState<DraftPlatform>('letterboxd');
@@ -106,7 +123,7 @@ export default function DraftReviewStudioScreen() {
     bookDrafts[bookDrafts.length - 1] ??
     null;
 
-  const handleGenerateDraft = async () => {
+  const handleGenerateDraft = useCallback(async () => {
     if (!book) return;
     setBusy(true);
     setLocalError(null);
@@ -121,7 +138,15 @@ export default function DraftReviewStudioScreen() {
     } finally {
       setBusy(false);
     }
-  };
+  }, [book, generateDraft, platform, reviewMode]);
+
+  // Auto-generate v1 immediately when entering Draft Studio with notes and no draft yet
+  useEffect(() => {
+    if (!book || bookDrafts.length > 0 || includedNoteCount === 0 || busy) return;
+    if (autoTriggeredBookRef.current === book.id) return;
+    autoTriggeredBookRef.current = book.id;
+    void handleGenerateDraft();
+  }, [book, bookDrafts.length, includedNoteCount, busy, handleGenerateDraft]);
 
   const handleSubmitComment = async () => {
     const trimmed = comment.trim();
@@ -227,26 +252,40 @@ export default function DraftReviewStudioScreen() {
     }
   };
 
+  const [copiedPost, setCopiedPost] = useState(false);
+
+  const handleCopyPost = async () => {
+    if (!activeDraft || !book) return;
+    const bodyText = activeDraft.paragraphs
+      .map((p) => translatedParas[p.id] ?? p.text)
+      .join('\n\n');
+    const header = `${book.title}${book.rating ? ` — ${book.rating}/5 ★` : ''}`;
+    const fullPost = `${header}\n\n${bodyText}`;
+    if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(fullPost).catch(() => {});
+    }
+    setCopiedPost(true);
+    setShareToast('Post copied — ready for Letterboxd, X, LinkedIn, or WhatsApp.');
+    setTimeout(() => setCopiedPost(false), 2200);
+  };
+
   const handleShare = async (sharePlatform: DraftPlatform) => {
     if (!book || !activeDraft || sharing) return;
     setSharing(true);
     setShareToast(null);
     try {
-      const firstLine = (translatedParas[activeDraft.paragraphs[0]?.id] ??
-        activeDraft.paragraphs[0]?.text ??
-        `Just reviewed ${book.title} on Theia!`).slice(0, 220);
+      const fullBody = activeDraft.paragraphs
+        .map((p) => translatedParas[p.id] ?? p.text)
+        .filter(Boolean)
+        .join('\n\n');
       const stars = book.rating ? ` (${book.rating}/5 ★)` : '';
-      const tweetText = `${book.title}${stars}\n\n${firstLine}\n\nvia Theia @SarvamAI`;
+      const postText = `${book.title}${stars}\n\n${fullBody || `Just reviewed ${book.title} on Theia!`}\n\nvia Theia @SarvamAI`;
       if (sharePlatform === 'x_thread') {
-        const url = `https://twitter.com/intent/tweet?text=${encodeURIComponent(tweetText)}`;
+        const url = `https://twitter.com/intent/tweet?text=${encodeURIComponent(postText)}`;
         void Linking.openURL(url).catch(() => {});
       }
-      const pts = await logReviewShare(sharePlatform, book.id);
-      setShareToast(
-        pts > 0
-          ? `Shared on ${sharePlatform === 'x_thread' ? 'X' : sharePlatform}! +${pts} pts`
-          : 'Shared! (Daily 5/5 share point cap reached)'
-      );
+      await logReviewShare(sharePlatform, book.id);
+      setShareToast('Opened full post to share!');
     } catch (err) {
       setLocalError(err instanceof Error ? err.message : 'Could not log share');
     } finally {
@@ -305,7 +344,7 @@ export default function DraftReviewStudioScreen() {
           </View>
 
           {/* Two Review Modes Segmented Control (Short Take vs Deep Editorial) */}
-          <View className="flex-row bg-surface-2 p-1 rounded-lg border border-line">
+          <View className="flex-row bg-surface-2 p-1 rounded-lg border border-line gap-1">
             {(
               [
                 { key: 'short_take', label: 'Short Take (Quick)' },
@@ -314,23 +353,27 @@ export default function DraftReviewStudioScreen() {
             ).map((m) => {
               const active = reviewMode === m.key;
               return (
-                <EditorialPress
+                <Pressable
                   key={m.key}
                   onPress={() => setReviewMode(m.key)}
-                  style={{ flex: 1, minWidth: 0 }}
-                  className={`py-1.5 px-2 rounded-md items-center min-w-0 ${
-                    active ? 'bg-surface border border-line' : ''
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: active }}
+                  style={{ flex: 1 }}
+                  className={`py-2 px-3 rounded-md items-center justify-center border ${
+                    active
+                      ? 'bg-primary border-primary'
+                      : 'bg-transparent border-transparent'
                   }`}
                 >
                   <Text
                     numberOfLines={1}
                     className={`font-label text-label-sm ${
-                      active ? 'text-primary' : 'text-ink-2'
+                      active ? 'text-on-primary' : 'text-ink-2'
                     }`}
                   >
                     {m.label}
                   </Text>
-                </EditorialPress>
+                </Pressable>
               );
             })}
           </View>
@@ -371,27 +414,10 @@ export default function DraftReviewStudioScreen() {
               </View>
             )}
 
-            <View className="flex-row items-center gap-gutter-xs">
-              {PLATFORMS.map((p) => {
-                const active = platform === p.key;
-                return (
-                  <Pressable
-                    key={p.key}
-                    onPress={() => setPlatform(p.key)}
-                    className={`px-gutter-md py-1.5 rounded-full ${
-                      active ? 'bg-primary' : 'bg-surface-2'
-                    }`}
-                  >
-                    <Text
-                      className={`font-label text-label-sm ${
-                        active ? 'text-on-primary' : 'text-ink-2'
-                      }`}
-                    >
-                      {p.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
+            <View className="px-gutter-md py-1.5 rounded-full bg-primary">
+              <Text className="font-label text-label-sm text-on-primary">
+                Universal Post
+              </Text>
             </View>
           </ScrollView>
 
@@ -444,10 +470,10 @@ export default function DraftReviewStudioScreen() {
                     className="flex-row items-center gap-1.5 px-3 py-2 rounded-full bg-terracotta-soft border border-terracotta/30"
                   >
                     {ratingBusy ? (
-                      <ActivityIndicator size="small" color="#B84E1E" />
+                      <ActivityIndicator size="small" color="#C24B27" />
                     ) : (
                       <>
-                        <Sparkles size={13} color="#B84E1E" />
+                        <Sparkles size={13} color="#C24B27" />
                         <Text className="font-label text-label-sm text-on-terracotta-soft">
                           Generate for You ★
                         </Text>
@@ -506,7 +532,7 @@ export default function DraftReviewStudioScreen() {
               <View className="bg-surface border border-line rounded-xl p-3 gap-2">
                 <View className="flex-row items-center justify-between gap-2">
                   <View className="flex-row items-center gap-1.5 flex-1 min-w-0">
-                    <Globe size={14} color="#005552" />
+                    <Globe size={14} color="#183834" />
                     <Text
                       className="font-mono-bold text-[10px] tracking-[0.8px] text-ink uppercase"
                       style={{ flexShrink: 1 }}
@@ -561,7 +587,7 @@ export default function DraftReviewStudioScreen() {
 
                 {translating && (
                   <View className="flex-row items-center gap-2">
-                    <ActivityIndicator size="small" color="#005552" />
+                    <ActivityIndicator size="small" color="#183834" />
                     <Text className="font-body text-[11px] text-ink-2">
                       Translating via Sarvam AI…
                     </Text>
@@ -573,7 +599,7 @@ export default function DraftReviewStudioScreen() {
 
           {busy && (
             <View className="bg-surface border border-line rounded-lg p-gutter-lg flex-row items-center gap-gutter-md">
-              <ActivityIndicator color="#B84E1E" />
+              <ActivityIndicator color="#C24B27" />
               <Text className="font-body text-body-md text-ink">
                 Running Outliner → Writer → Grounding Critic…
               </Text>
@@ -583,6 +609,17 @@ export default function DraftReviewStudioScreen() {
           {activeDraft ? (
             <StaggeredEntrance delay={80}>
               <View className="bg-surface border border-line rounded-lg p-gutter-xl gap-gutter-lg">
+                {activeDraft.parentComment && !activeDraft.targetParagraphId && (
+                  <View className="bg-surface-2 border border-line rounded-DEFAULT px-gutter-md py-2.5">
+                    <Text className="font-body text-body-sm text-ink">
+                      You commented: “{activeDraft.parentComment}” →{' '}
+                      <Text className="font-label text-primary">
+                        Applied in v{activeDraft.version}
+                      </Text>
+                    </Text>
+                  </View>
+                )}
+
                 {activeDraft.paragraphs.map((para) => {
                   const isTargeted = para.id === targetParagraphId;
                   const showAccent = Boolean(para.appliedComment) || isTargeted;
@@ -629,37 +666,40 @@ export default function DraftReviewStudioScreen() {
                 {/* Share & Score Bar */}
                 <View className="pt-gutter-md border-t border-line gap-2">
                   <View className="flex-row items-center gap-1.5">
-                    <Share2 size={13} color="#67635C" />
+                    <Share2 size={13} color="#5B5952" />
                     <Text className="font-mono-bold text-[10px] tracking-[0.8px] text-muted uppercase">
-                      Share &amp; Earn Points (+4 pts, up to 5/day IST)
+                      Share Your Review
                     </Text>
                   </View>
                   <View className="flex-row flex-wrap gap-2">
+                    <EditorialPress
+                      onPress={() => void handleCopyPost()}
+                      className={`flex-row items-center gap-1.5 px-3.5 py-2 rounded-full border ${
+                        copiedPost
+                          ? 'bg-success-soft border-success/40'
+                          : 'bg-primary border-primary'
+                      }`}
+                    >
+                      {copiedPost ? (
+                        <Check size={13} color="#16522E" strokeWidth={2.5} />
+                      ) : (
+                        <Copy size={13} color="#FFFDF8" strokeWidth={2.2} />
+                      )}
+                      <Text
+                        className={`font-label text-label-sm ${
+                          copiedPost ? 'text-on-success-soft' : 'text-on-primary'
+                        }`}
+                      >
+                        {copiedPost ? 'Copied!' : 'Copy Universal Post'}
+                      </Text>
+                    </EditorialPress>
                     <EditorialPress
                       onPress={() => void handleShare('x_thread')}
                       disabled={sharing}
                       className="px-3.5 py-2 rounded-full bg-inverse"
                     >
                       <Text className="font-label text-label-sm text-on-inverse">
-                        Share to X (+4)
-                      </Text>
-                    </EditorialPress>
-                    <EditorialPress
-                      onPress={() => void handleShare('letterboxd')}
-                      disabled={sharing}
-                      className="px-3.5 py-2 rounded-full bg-primary-soft border border-primary/20"
-                    >
-                      <Text className="font-label text-label-sm text-on-primary-soft">
-                        Mark Letterboxd (+4)
-                      </Text>
-                    </EditorialPress>
-                    <EditorialPress
-                      onPress={() => void handleShare('linkedin')}
-                      disabled={sharing}
-                      className="px-3.5 py-2 rounded-full bg-surface-2 border border-line"
-                    >
-                      <Text className="font-label text-label-sm text-ink">
-                        Mark LinkedIn (+4)
+                        Share to X
                       </Text>
                     </EditorialPress>
                   </View>
@@ -671,29 +711,68 @@ export default function DraftReviewStudioScreen() {
                 </View>
               </View>
             </StaggeredEntrance>
-          ) : (
-            <View className="bg-surface border border-line rounded-lg p-gutter-xl items-center gap-gutter-md">
+          ) : busy ? (
+            <View className="bg-surface border border-line rounded-xl p-gutter-xl items-center gap-gutter-md">
+              <ActivityIndicator size="large" color="#183834" />
               <Text className="font-headline text-headline-sm text-ink text-center">
-                No draft generated yet
+                Drafting v1 from your {includedNoteCount}{' '}
+                {includedNoteCount === 1 ? 'note' : 'notes'}...
               </Text>
               <Text className="font-body text-body-sm text-ink-2 text-center">
-                Choose Short Take or Deep Editorial above, then tap Generate v1 to synthesize your included notes with zero external spoilers.
+                Synthesizing strictly from your staged thoughts — 0 external spoilers.
               </Text>
-              <EditorialPress
-                onPress={handleGenerateDraft}
-                disabled={busy || !book}
-                className="px-gutter-xl py-gutter-md rounded-md bg-terracotta"
+            </View>
+          ) : (
+            <View className="bg-surface border border-line rounded-xl p-gutter-xl items-center gap-gutter-md">
+              <Text className="font-headline text-headline-sm text-ink text-center">
+                {includedNoteCount > 0
+                  ? 'Ready to draft your post'
+                  : 'No draft generated yet'}
+              </Text>
+              <Text className="font-body text-body-sm text-ink-2 text-center">
+                {includedNoteCount > 0
+                  ? `You have ${includedNoteCount} staged ${includedNoteCount === 1 ? 'thought' : 'thoughts'}. Tap below to synthesize a grounded v1 post with zero external spoilers.`
+                  : 'Add at least one thought in Stage Review first, then return here to generate your grounded v1 post.'}
+              </Text>
+              <Pressable
+                onPress={() => void handleGenerateDraft()}
+                disabled={busy || !book || includedNoteCount === 0}
+                className={`px-gutter-xl py-gutter-md rounded-md ${
+                  busy || !book || includedNoteCount === 0
+                    ? 'bg-line'
+                    : 'bg-terracotta active:opacity-90'
+                }`}
               >
                 <Text className="font-label text-label-lg text-on-terracotta">
                   Generate v1 Draft →
                 </Text>
-              </EditorialPress>
+              </Pressable>
             </View>
           )}
         </ScrollView>
 
-        {/* Sticky Bottom Comment Bar */}
-        <View className="bg-surface border-t border-line px-gutter-lg py-gutter-md flex-row items-center gap-gutter-sm">
+        {/* Quick Conversational Revision Chips + Sticky Bottom Comment Bar */}
+        <View className="bg-surface border-t border-line px-gutter-lg pt-2.5 pb-gutter-md gap-2">
+          {activeDraft && (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{ gap: 6 }}
+            >
+              {QUICK_REVISIONS.map((chip) => (
+                <Pressable
+                  key={chip}
+                  onPress={() => setComment(chip)}
+                  className="px-3 py-1.5 rounded-full bg-background border border-line active:bg-primary-soft"
+                >
+                  <Text className="font-label text-[11px] text-ink-2">
+                    {chip}
+                  </Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          )}
+          <View className="flex-row items-center gap-gutter-sm">
           <View className="flex-1 min-w-0 flex-row items-center gap-gutter-sm bg-surface-2 border border-line rounded-full px-gutter-md py-2">
             <TextInput
               value={comment}
@@ -705,11 +784,11 @@ export default function DraftReviewStudioScreen() {
                   ? `Comment on ${targetParagraphId}…`
                   : 'Comment on draft to create vN+1…'
               }
-              placeholderTextColor="#67635C"
+              placeholderTextColor="#5B5952"
               className="flex-1 min-w-0 font-body text-body-sm text-ink p-0"
             />
             <Pressable onPress={() => router.push('/capture')} hitSlop={8}>
-              <Mic size={18} color="#B84E1E" strokeWidth={2} />
+              <Mic size={18} color="#C24B27" strokeWidth={2} />
             </Pressable>
           </View>
 
@@ -720,8 +799,9 @@ export default function DraftReviewStudioScreen() {
               comment.trim() && activeDraft ? 'bg-primary' : 'bg-line'
             }`}
           >
-            <ArrowUp size={18} color="#FFFCF6" strokeWidth={2.4} />
+            <ArrowUp size={18} color="#FFFDF8" strokeWidth={2.4} />
           </EditorialPress>
+          </View>
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>

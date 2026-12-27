@@ -35,7 +35,7 @@ export function ProfileButton({ size = 36 }: { size?: number }) {
       ) : initials ? (
         <Text className="font-title text-[13px] text-primary">{initials}</Text>
       ) : (
-        <User size={16} color="#172726" strokeWidth={1.9} />
+        <User size={16} color="#1A2422" strokeWidth={1.9} />
       )}
     </Pressable>
   );

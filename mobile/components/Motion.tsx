@@ -2,9 +2,11 @@ import { Star } from 'lucide-react-native';
 import React, { useEffect } from 'react';
 import {
   LayoutChangeEvent,
+  Platform,
   Pressable,
   PressableProps,
   StyleProp,
+  StyleSheet,
   View,
   ViewStyle,
 } from 'react-native';
@@ -50,38 +52,66 @@ export function EditorialPress({
     transform: [{ scale: scale.get() }],
   }));
 
-  return (
-    <Pressable
-      onPressIn={(e) => {
-        if (!reduced) {
-          scale.set(
-            withTiming(scaleTo, {
-              duration: 110,
-              easing: EASE_OUT_EDITORIAL,
-              reduceMotion: ReduceMotion.System,
-            })
-          );
-        }
-        onPressIn?.(e);
-      }}
-      onPressOut={(e) => {
-        if (!reduced) {
-          scale.set(
-            withSpring(1, {
-              duration: 240,
-              dampingRatio: 0.85,
-              reduceMotion: ReduceMotion.System,
-            })
-          );
-        }
-        onPressOut?.(e);
-      }}
-      {...rest}
-    >
-      <Animated.View style={[animStyle, style]} className={className}>
+  // On web, NativeWind v4 does not apply className styling reliably to Animated.View,
+  // which previously hid button backgrounds/borders and broke flex: 1 segmented rows.
+  if (Platform.OS === 'web') {
+    return (
+      <Pressable
+        className={`${className ?? ''} web-btn`.trim()}
+        style={style}
+        onPressIn={onPressIn}
+        onPressOut={onPressOut}
+        {...rest}
+      >
         {children}
-      </Animated.View>
-    </Pressable>
+      </Pressable>
+    );
+  }
+
+  const flat = StyleSheet.flatten(style);
+  const outerLayoutStyle: ViewStyle | undefined =
+    flat && (flat.flex !== undefined || flat.flexGrow !== undefined || flat.minWidth !== undefined)
+      ? {
+          flex: flat.flex,
+          flexGrow: flat.flexGrow,
+          minWidth: flat.minWidth,
+        }
+      : undefined;
+
+  return (
+    <Animated.View style={[animStyle, outerLayoutStyle]}>
+      <Pressable
+        className={className}
+        style={style}
+        onPressIn={(e) => {
+          if (!reduced) {
+            scale.set(
+              withTiming(scaleTo, {
+                duration: 110,
+                easing: EASE_OUT_EDITORIAL,
+                reduceMotion: ReduceMotion.System,
+              })
+            );
+          }
+          onPressIn?.(e);
+        }}
+        onPressOut={(e) => {
+          if (!reduced) {
+            scale.set(
+              withSpring(1, {
+                duration: 240,
+                dampingRatio: 0.85,
+                reduceMotion: ReduceMotion.System,
+              })
+            );
+          }
+          onPressOut?.(e);
+        }}
+        {...rest}
+      >
+        {children}
+      </Pressable>
+    </Animated.View>
   );
 }
 
@@ -248,7 +278,7 @@ interface AnimatedProgressBarProps {
 export function AnimatedProgressBar({
   progress,
   trackColor = '#E7E0D5',
-  fillColor = '#005552',
+  fillColor = '#183834',
   height = 8,
 }: AnimatedProgressBarProps) {
   const clamped = Math.max(0, Math.min(1, progress));
@@ -347,8 +377,8 @@ function StarItem({ index, filled, halfFilled, size, onPress }: StarItemProps) {
       <Animated.View style={animStyle}>
         <Star
           size={size}
-          color={filled || halfFilled ? '#DEAD55' : '#DFD9D0'}
-          fill={filled ? '#DEAD55' : halfFilled ? '#F3DEA9' : 'transparent'}
+          color={filled || halfFilled ? '#D4A148' : '#D8CFC0'}
+          fill={filled ? '#D4A148' : halfFilled ? '#F3DEA9' : 'transparent'}
           strokeWidth={1.8}
         />
       </Animated.View>

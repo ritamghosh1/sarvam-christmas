@@ -1,43 +1,54 @@
 /** @type {import('tailwindcss').Config} */
-// Synced from Stitch MCP project: Margin AI Book Companion (Hearth — Margin Editorial)
+// Sanzo Wada — A Dictionary of Color Combinations (Combination #156, 60-30-10)
+//   60% Dominant: Ivory Buff (#F6EFE2) & Porcelain Ivory (#FFFDF8)
+//   30% Secondary: Deep Slate Green (#183834 / #122B28) & Warm Parchment (#EAE1D1)
+//   10% Accent: Burnt Sienna (#C24B27) & Sanzo Ochre (#D4A148)
 module.exports = {
   darkMode: 'class',
-  content: ['./app/**/*.{js,jsx,ts,tsx}', './components/**/*.{js,jsx,ts,tsx}'],
+  content: [
+    './app/**/*.{js,jsx,ts,tsx}',
+    './components/**/*.{js,jsx,ts,tsx}',
+    '../web/**/*.{js,jsx,ts,tsx}',
+  ],
   presets: [require('nativewind/preset')],
   theme: {
     extend: {
       colors: {
-        primary: '#005552',
-        'on-primary': '#FFFCF6',
-        'primary-soft': '#D7F0ED',
-        'on-primary-soft': '#004340',
-        secondary: '#DEAD55',
-        'on-secondary': '#172726',
-        tertiary: '#9C698B',
-        'on-tertiary': '#070C0C',
-        terracotta: '#B84E1E',
+        // 30% Secondary — Deep Slate Green anchor
+        primary: '#183834',
+        'on-primary': '#FFFDF8',
+        'primary-soft': '#DCE8E4',
+        'on-primary-soft': '#122B28',
+        inverse: '#122B28',
+        'on-inverse': '#FFFDF8',
+        // 10% Accent — Sanzo Ochre & Burnt Sienna
+        secondary: '#D4A148',
+        'on-secondary': '#1A2422',
+        tertiary: '#8E627E',
+        'on-tertiary': '#FFFDF8',
+        terracotta: '#C24B27',
         'on-terracotta': '#FFFFFF',
-        'terracotta-soft': '#F9ECE6',
-        'on-terracotta-soft': '#7A2F0D',
-        background: '#FAF4EB',
-        'on-background': '#172726',
-        surface: '#FFFDF9',
-        'on-surface': '#172726',
-        'surface-2': '#F2ECE1',
-        'on-surface-2': '#172726',
-        ink: '#172726',
-        'ink-2': '#67635C',
-        muted: '#757069',
-        line: '#DFD9D0',
-        inverse: '#004340',
-        'on-inverse': '#FFFCF6',
+        'terracotta-soft': '#F8E8E1',
+        'on-terracotta-soft': '#7E2D14',
+        // 60% Dominant — Ivory Buff & Porcelain Ivory
+        background: '#F6EFE2',
+        'on-background': '#1A2422',
+        surface: '#FFFDF8',
+        'on-surface': '#1A2422',
+        'surface-2': '#EAE1D1',
+        'on-surface-2': '#1A2422',
+        ink: '#1A2422',
+        'ink-2': '#5B5952',
+        muted: '#6E6B63',
+        line: '#D8CFC0',
+        // Status
         success: '#217B44',
         'on-success': '#FFFFFF',
-        'success-soft': '#EAF4EE',
-        'on-success-soft': '#1B5E37',
-        warning: '#AB6C00',
-        'on-warning': '#0D0D0D',
-        danger: '#BE423F',
+        'success-soft': '#E6F2EB',
+        'on-success-soft': '#16522E',
+        warning: '#B07408',
+        'on-warning': '#1A2422',
+        danger: '#B83D35',
         'on-danger': '#FFFFFF',
       },
       borderRadius: {

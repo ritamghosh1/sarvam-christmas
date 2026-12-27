@@ -10,6 +10,7 @@ import {
 } from 'lucide-react-native';
 import React, { ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Platform,
   Pressable,
   ScrollView,
   Text,
@@ -98,15 +99,15 @@ function LiveVoiceOrb({
   const isConnecting = state === 'connecting';
 
   const coreColor = isSpeaking
-    ? '#B84E1E' // terracotta — Theia speaking
+    ? '#C24B27' // terracotta — Theia speaking
     : isListening
-    ? '#005552' // deep forest teal — listening to reader
+    ? '#183834' // deep forest teal — listening to reader
     : isConnecting
-    ? '#DEAD55' // warm gold — connecting
-    : '#67635C'; // calm stone — idle/ended
+    ? '#D4A148' // warm gold — connecting
+    : '#5B5952'; // calm stone — idle/ended
 
-  const ringColor = isSpeaking ? '#F9ECE6' : isListening ? '#D7F0ED' : '#F2ECE1';
-  const lobeColor = isSpeaking ? '#DEAD55' : isListening ? '#2A7A76' : '#9C698B';
+  const ringColor = isSpeaking ? '#F8E8E1' : isListening ? '#DCE8E4' : '#EAE1D1';
+  const lobeColor = isSpeaking ? '#D4A148' : isListening ? '#2A7A76' : '#9C698B';
 
   return (
     <View className="items-center justify-center h-56 w-56">
@@ -121,7 +122,7 @@ function LiveVoiceOrb({
             borderRadius: 105,
             backgroundColor: ringColor,
             borderWidth: 1,
-            borderColor: '#DFD9D0',
+            borderColor: '#D8CFC0',
           },
         ]}
       />
@@ -154,10 +155,10 @@ function LiveVoiceOrb({
             borderRadius: 59,
             backgroundColor: coreColor,
             borderWidth: 3,
-            borderColor: '#FFFDF9',
+            borderColor: '#FFFDF8',
             alignItems: 'center',
             justifyContent: 'center',
-            shadowColor: '#172726',
+            shadowColor: '#1A2422',
             shadowOpacity: 0.18,
             shadowRadius: 18,
             shadowOffset: { width: 0, height: 8 },
@@ -165,7 +166,7 @@ function LiveVoiceOrb({
           },
         ]}
       >
-        <AudioWaveform size={38} color="#FFFCF6" strokeWidth={2} />
+        <AudioWaveform size={38} color="#FFFDF8" strokeWidth={2} />
       </Animated.View>
     </View>
   );
@@ -303,7 +304,10 @@ export default function LiveVoiceScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top', 'bottom']}>
-      <View className="flex-1 justify-between px-gutter-lg pt-gutter-sm pb-gutter-md gap-gutter-sm">
+      <View
+        className="flex-1 justify-between px-gutter-lg pt-gutter-sm pb-gutter-md gap-gutter-sm w-full self-center"
+        style={Platform.OS === 'web' ? { maxWidth: 680 } : undefined}
+      >
         {/* Top Bar */}
         <View className="flex-row items-center justify-between gap-gutter-xs">
           <BackButton size={38} label="Back to Home" />
@@ -322,7 +326,7 @@ export default function LiveVoiceScreen() {
                 ? `${activeBook.shortTitle ?? activeBook.title} · Ch. ${activeBook.currentChapter}`
                 : 'Live Session'}
             </Text>
-            <ChevronDown size={14} color="#67635C" strokeWidth={2} />
+            <ChevronDown size={14} color="#5B5952" strokeWidth={2} />
           </Pressable>
 
           <View className="flex-row items-center gap-gutter-xs shrink-0">
@@ -373,8 +377,8 @@ export default function LiveVoiceScreen() {
             </Text>
             <Text className="font-body text-body-sm text-ink-2 text-center">
               {supported
-                ? copy.subtitle
-                : 'Expo Go and web do not bundle real-time live audio. Use the classic mic now, or open the Android app for live voice calls.'}
+                ? `${copy.subtitle}${Platform.OS === 'web' ? ' · Web Audio 16 kHz PCM' : ''}`
+                : 'Live voice requires microphone access in a supported browser or the Android Dev Build APK.'}
             </Text>
           </View>
           {supported && errorMsg ? (
@@ -394,7 +398,7 @@ export default function LiveVoiceScreen() {
           <View className="flex-1 justify-center">
             <View className="bg-surface border border-line rounded-lg p-gutter-lg gap-gutter-md">
               <View className="flex-row items-center gap-gutter-xs">
-                <Sparkles size={16} color="#005552" />
+                <Sparkles size={16} color="#183834" />
                 <Text className="font-title text-title-md text-ink">
                   Classic Push-to-Talk is ready
                 </Text>
@@ -476,9 +480,9 @@ export default function LiveVoiceScreen() {
                 }`}
               >
                 {muted ? (
-                  <MicOff size={22} color="#172726" />
+                  <MicOff size={22} color="#1A2422" />
                 ) : (
-                  <Mic size={22} color="#172726" />
+                  <Mic size={22} color="#1A2422" />
                 )}
               </Pressable>
 
@@ -487,7 +491,7 @@ export default function LiveVoiceScreen() {
                 accessibilityLabel="End live call"
                 className="flex-row items-center gap-2 px-gutter-xl py-4 rounded-full bg-danger active:opacity-90"
                 style={{
-                  shadowColor: '#172726',
+                  shadowColor: '#1A2422',
                   shadowOpacity: 0.16,
                   shadowRadius: 10,
                   shadowOffset: { width: 0, height: 4 },
@@ -505,7 +509,7 @@ export default function LiveVoiceScreen() {
               onPress={() => void startSession()}
               className="flex-row items-center gap-2 px-gutter-xl py-3.5 rounded-full bg-primary active:opacity-90"
             >
-              <RotateCcw size={18} color="#FFFCF6" />
+              <RotateCcw size={18} color="#FFFDF8" />
               <Text className="font-label text-label-lg text-on-primary">
                 Start Live Chat
               </Text>

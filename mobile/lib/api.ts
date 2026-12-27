@@ -297,13 +297,13 @@ export interface ApiRecap {
 // ─── Mappers ─────────────────────────────────────────────────────────────────
 
 const COVER_PALETTES: CoverPalette[] = [
-  { bg: '#D5D8D4', accent: '#274342', text: '#172726', band: '#8C9B96' },
-  { bg: '#163A3A', accent: '#D7F0ED', text: '#FFFCF6', band: '#DEAD55' },
-  { bg: '#1E2A3A', accent: '#90B4D4', text: '#FFFCF6', band: '#B84E1E' },
-  { bg: '#7D4E6E', accent: '#FAF4EB', text: '#FFFCF6', band: '#DEAD55' },
-  { bg: '#3B5854', accent: '#DEAD55', text: '#FFFCF6', band: '#B84E1E' },
-  { bg: '#8C3F28', accent: '#FAF4EB', text: '#FFFCF6', band: '#DEAD55' },
-  { bg: '#ECE2D0', accent: '#005552', text: '#172726', band: '#B84E1E' },
+  { bg: '#D5D8D4', accent: '#274342', text: '#1A2422', band: '#8C9B96' },
+  { bg: '#163A3A', accent: '#DCE8E4', text: '#FFFDF8', band: '#D4A148' },
+  { bg: '#1E2A3A', accent: '#90B4D4', text: '#FFFDF8', band: '#C24B27' },
+  { bg: '#7D4E6E', accent: '#F6EFE2', text: '#FFFDF8', band: '#D4A148' },
+  { bg: '#3B5854', accent: '#D4A148', text: '#FFFDF8', band: '#C24B27' },
+  { bg: '#8C3F28', accent: '#F6EFE2', text: '#FFFDF8', band: '#D4A148' },
+  { bg: '#ECE2D0', accent: '#183834', text: '#1A2422', band: '#C24B27' },
 ];
 
 export function paletteForKey(key: string): CoverPalette {
@@ -399,7 +399,8 @@ export function mapDraft(
 
     const isCommentTarget =
       Boolean(raw.parent_comment) &&
-      (raw.target_paragraph_id === p.id || !raw.target_paragraph_id);
+      Boolean(raw.target_paragraph_id) &&
+      raw.target_paragraph_id === p.id;
 
     return {
       id: p.id,
@@ -898,5 +899,50 @@ export function identifyLanguageApi(token: string, text: string) {
     method: 'POST',
     token,
     body: JSON.stringify({ text }),
+  });
+}
+
+export interface ApiRecommendationItem {
+  id: string;
+  title: string;
+  author: string;
+  genres: string[];
+  match_tag: string;
+  reason: string;
+  brief?: string;
+  cover_url?: string | null;
+}
+
+export interface ApiRecommendationsResponse {
+  case: 'onboarding' | 'post_completion';
+  basis_subtitle: string;
+  source: 'sarvam_ai' | 'fallback';
+  items: ApiRecommendationItem[];
+}
+
+export function fetchOnboardingRecommendationsApi(
+  token: string,
+  genres: string[],
+  limit = 6
+) {
+  return apiFetch<ApiRecommendationsResponse>('/v1/recommendations/onboarding', {
+    method: 'POST',
+    token,
+    body: JSON.stringify({ genres, limit }),
+  });
+}
+
+export function fetchNextRecommendationsApi(
+  token: string,
+  params: { completedBookId?: string | null; genres?: string[]; limit?: number } = {}
+) {
+  return apiFetch<ApiRecommendationsResponse>('/v1/recommendations/next', {
+    method: 'POST',
+    token,
+    body: JSON.stringify({
+      completed_book_id: params.completedBookId ?? null,
+      genres: params.genres ?? [],
+      limit: params.limit ?? 4,
+    }),
   });
 }

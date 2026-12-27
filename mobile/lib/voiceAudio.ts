@@ -7,6 +7,10 @@
  */
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
+import {
+  isWebLiveVoiceSupported,
+  WebLiveVoiceAudioBridge,
+} from '../../web/voiceAudioWeb';
 
 export const LIVE_SAMPLE_RATE = 16000;
 const CHUNK_SAMPLES = 320; // 20ms @ 16 kHz mono
@@ -31,6 +35,9 @@ function loadNativeAudioApi(): AudioApiModule | null {
 }
 
 export function isLiveVoiceSupported(): boolean {
+  if (Platform.OS === 'web') {
+    return isWebLiveVoiceSupported();
+  }
   return loadNativeAudioApi() !== null;
 }
 
@@ -117,29 +124,48 @@ export class LiveVoiceAudioBridge {
   private onAudioError?: (message: string) => void;
   private onDiag?: (diag: Record<string, unknown>) => void;
   private sentFirstChunkDiag = false;
+  private webBridge: WebLiveVoiceAudioBridge | null =
+    Platform.OS === 'web' ? new WebLiveVoiceAudioBridge(LIVE_SAMPLE_RATE) : null;
 
-  constructor(private readonly sampleRate = LIVE_SAMPLE_RATE) {}
+  constructor(private readonly sampleRate = LIVE_SAMPLE_RATE) {
+    if (Platform.OS === 'web') {
+      this.webBridge = new WebLiveVoiceAudioBridge(sampleRate);
+    }
+  }
 
   setLevelListener(listener?: AudioLevelListener): void {
     this.onLevel = listener;
+    this.webBridge?.setLevelListener(listener);
   }
 
   setErrorListener(listener?: (message: string) => void): void {
     this.onAudioError = listener;
+    this.webBridge?.setErrorListener(listener);
   }
 
   setDiagListener(listener?: (diag: Record<string, unknown>) => void): void {
     this.onDiag = listener;
+    this.webBridge?.setDiagListener(listener);
   }
 
   setMuted(muted: boolean): void {
     this.isMuted = muted;
+    if (this.webBridge) {
+      this.webBridge.setMuted(muted);
+      if (muted) this.onLevel?.(0);
+      return;
+    }
     if (muted) {
       this.onLevel?.(0);
     }
   }
 
   async start(onMicChunk: (pcm16Bytes: Uint8Array) => void): Promise<void> {
+    if (this.webBridge) {
+      await this.webBridge.start(onMicChunk);
+      this.isRunning = true;
+      return;
+    }
     if (this.isRunning) return;
 
     const api = loadNativeAudioApi();
@@ -274,6 +300,10 @@ export class LiveVoiceAudioBridge {
   }
 
   enqueueOutputPcm16(pcm16Bytes: Uint8Array, sampleRate = this.sampleRate): void {
+    if (this.webBridge) {
+      this.webBridge.enqueueOutputPcm16(pcm16Bytes, sampleRate);
+      return;
+    }
     if (pcm16Bytes.byteLength < 2) return;
     if (!this.isRunning || !this.context || !this.queueNode) {
       // Buffer early greeting frames until start() finishes initializing AudioContext
@@ -288,9 +318,11 @@ export class LiveVoiceAudioBridge {
     }
 
     const samples = int16BytesToFloat32(pcm16Bytes);
+    // Samvaad v6 occasionally declares 8000 Hz metadata for 16 kHz PCM16 payloads.
+    const effectiveRate = sampleRate === 8000 ? this.sampleRate : sampleRate;
     this.onLevel?.(computeRms(samples));
 
-    const buffer = this.context.createBuffer(1, samples.length, sampleRate);
+    const buffer = this.context.createBuffer(1, samples.length, effectiveRate);
     buffer.copyToChannel(samples, 0);
     this.queueNode.enqueueBuffer(buffer);
 
@@ -301,6 +333,11 @@ export class LiveVoiceAudioBridge {
   }
 
   interrupt(): void {
+    if (this.webBridge) {
+      this.webBridge.interrupt();
+      this.onLevel?.(0);
+      return;
+    }
     this.pendingOutput = [];
     if (!this.queueNode) return;
     try {
@@ -312,6 +349,12 @@ export class LiveVoiceAudioBridge {
   }
 
   async stop(): Promise<void> {
+    if (this.webBridge) {
+      this.isRunning = false;
+      this.onLevel?.(0);
+      await this.webBridge.stop();
+      return;
+    }
     this.pendingOutput = [];
     if (!this.isRunning && !this.recorder && !this.context) return;
     this.isRunning = false;

@@ -1,0 +1,115 @@
+/* Web-only editorial micro-animations & polish (Sanzo Wada #156) */
+
+@keyframes theia-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes theia-breathe {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+  50% {
+    transform: scale(1.045);
+    opacity: 1;
+  }
+}
+
+@keyframes theia-shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.web-fade-in {
+  animation: theia-fade-up 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.web-card-hover {
+  transition:
+    transform 190ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 190ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 160ms ease;
+}
+
+.web-card-hover:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 14px 30px rgba(24, 56, 52, 0.10), 0 2px 6px rgba(24, 56, 52, 0.04);
+  border-color: rgba(24, 56, 52, 0.32);
+}
+
+.web-btn {
+  transition:
+    transform 140ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 140ms ease,
+    background-color 150ms ease,
+    border-color 150ms ease;
+  cursor: pointer;
+}
+
+.web-btn:hover {
+  transform: translateY(-1px);
+  filter: brightness(0.97);
+}
+
+.web-btn:active {
+  transform: scale(0.98);
+}
+
+.web-btn:focus-visible,
+[role="button"]:focus-visible,
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid #183834;
+  outline-offset: 2px;
+}
+
+.web-breathe {
+  animation: theia-breathe 2.6s ease-in-out infinite;
+}
+
+/* Refined editorial scrollbars on desktop web */
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: rgba(26, 36, 34, 0.18);
+  border-radius: 9999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: rgba(24, 56, 52, 0.36);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .web-fade-in,
+  .web-breathe {
+    animation: none !important;
+  }
+  .web-card-hover,
+  .web-btn {
+    transition: none !important;
+  }
+  .web-card-hover:hover,
+  .web-btn:hover,
+  .web-btn:active {
+    transform: none !important;
+  }
+}

@@ -56,18 +56,6 @@ const SCORING_RULES = [
     detail: 'Per voice/text thought or reading session of 5+ minutes.',
     tone: 'primary' as const,
   },
-  {
-    pts: '+4 / post',
-    title: 'Social share',
-    detail: 'Share to X/Twitter, Letterboxd, or LinkedIn (up to 5/day IST).',
-    tone: 'terracotta' as const,
-  },
-  {
-    pts: '+2 / lang',
-    title: 'Indian languages',
-    detail: 'Each unique Indian language used in voice or translate (up to 10).',
-    tone: 'secondary' as const,
-  },
 ];
 
 const SARVAM_PRODUCTS = [
@@ -167,7 +155,7 @@ export default function TrackerLeaderboardScreen() {
           <RefreshControl
             refreshing={refreshing}
             onRefresh={() => void loadAll()}
-            tintColor="#005552"
+            tintColor="#183834"
           />
         }
       >
@@ -191,46 +179,54 @@ export default function TrackerLeaderboardScreen() {
             className="w-10 h-10 rounded-full bg-surface border border-line items-center justify-center shrink-0"
             accessibilityLabel="Refresh tracker and leaderboard"
           >
-            <RefreshCw size={16} color="#005552" />
+            <RefreshCw size={16} color="#183834" />
           </EditorialPress>
         </View>
 
         {/* Segmented Tabs */}
-        <View className="flex-row bg-surface-2 p-1 rounded-xl border border-line">
-          <EditorialPress
+        <View className="flex-row bg-surface-2 p-1 rounded-xl border border-line gap-1">
+          <Pressable
             onPress={() => setTab('tracker')}
-            className={`py-2.5 px-2 rounded-lg flex-row items-center justify-center gap-1.5 min-w-0 ${
-              tab === 'tracker' ? 'bg-surface border border-line' : ''
+            accessibilityRole="tab"
+            accessibilityState={{ selected: tab === 'tracker' }}
+            style={{ flex: 1 }}
+            className={`py-2.5 px-3 rounded-lg flex-row items-center justify-center gap-2 border ${
+              tab === 'tracker'
+                ? 'bg-primary border-primary'
+                : 'bg-transparent border-transparent'
             }`}
-            style={{ flex: 1, minWidth: 0 }}
           >
-            <Flame size={15} color={tab === 'tracker' ? '#B84E1E' : '#67635C'} />
+            <Flame size={15} color={tab === 'tracker' ? '#D4A148' : '#5B5952'} />
             <Text
               numberOfLines={1}
               className={`font-label text-label-md ${
-                tab === 'tracker' ? 'text-ink' : 'text-ink-2'
+                tab === 'tracker' ? 'text-on-primary' : 'text-ink-2'
               }`}
             >
               My Tracker
             </Text>
-          </EditorialPress>
-          <EditorialPress
+          </Pressable>
+          <Pressable
             onPress={() => setTab('leaderboard')}
-            className={`py-2.5 px-2 rounded-lg flex-row items-center justify-center gap-1.5 min-w-0 ${
-              tab === 'leaderboard' ? 'bg-surface border border-line' : ''
+            accessibilityRole="tab"
+            accessibilityState={{ selected: tab === 'leaderboard' }}
+            style={{ flex: 1 }}
+            className={`py-2.5 px-3 rounded-lg flex-row items-center justify-center gap-2 border ${
+              tab === 'leaderboard'
+                ? 'bg-primary border-primary'
+                : 'bg-transparent border-transparent'
             }`}
-            style={{ flex: 1, minWidth: 0 }}
           >
-            <Trophy size={15} color={tab === 'leaderboard' ? '#005552' : '#67635C'} />
+            <Trophy size={15} color={tab === 'leaderboard' ? '#D4A148' : '#5B5952'} />
             <Text
               numberOfLines={1}
               className={`font-label text-label-md ${
-                tab === 'leaderboard' ? 'text-ink' : 'text-ink-2'
+                tab === 'leaderboard' ? 'text-on-primary' : 'text-ink-2'
               }`}
             >
               Leaderboard
             </Text>
-          </EditorialPress>
+          </Pressable>
         </View>
 
         {tab === 'tracker' ? (
@@ -240,7 +236,7 @@ export default function TrackerLeaderboardScreen() {
               <View
                 className="bg-inverse rounded-xl p-gutter-xl gap-gutter-md"
                 style={{
-                  shadowColor: '#172726',
+                  shadowColor: '#1A2422',
                   shadowOpacity: 0.14,
                   shadowRadius: 16,
                   shadowOffset: { width: 0, height: 6 },
@@ -264,7 +260,7 @@ export default function TrackerLeaderboardScreen() {
                   <View className="flex-row flex-wrap gap-2.5">
                     <View className="bg-on-inverse/10 border border-on-inverse/15 rounded-lg px-3.5 py-2.5 items-center min-w-[78px]">
                       <View className="flex-row items-center gap-1">
-                        <Flame size={15} color="#DEAD55" />
+                        <Flame size={15} color="#D4A148" />
                         <Text className="font-headline text-headline-sm text-on-inverse">
                           {currentStreak}
                         </Text>
@@ -304,7 +300,7 @@ export default function TrackerLeaderboardScreen() {
                   <AnimatedProgressBar
                     progress={goalProgress}
                     trackColor="rgba(255,252,246,0.18)"
-                    fillColor="#DEAD55"
+                    fillColor="#D4A148"
                     height={9}
                   />
                 </View>
@@ -356,7 +352,7 @@ export default function TrackerLeaderboardScreen() {
 
                 {sessionToast && (
                   <View className="flex-row items-center gap-1.5 bg-on-inverse/15 rounded-md px-3 py-2">
-                    <Check size={14} color="#DEAD55" strokeWidth={2.5} />
+                    <Check size={14} color="#D4A148" strokeWidth={2.5} />
                     <Text className="font-body text-body-sm text-on-inverse">
                       {sessionToast}
                     </Text>
@@ -369,8 +365,8 @@ export default function TrackerLeaderboardScreen() {
             <StaggeredEntrance delay={60}>
               <View className="flex-row flex-wrap gap-2.5">
                 {[
-                  { label: 'Streak', val: tracker?.streakPoints ?? 0, icon: Flame, color: '#B84E1E' },
-                  { label: 'Reading', val: tracker?.readingPoints ?? 0, icon: BookOpen, color: '#005552' },
+                  { label: 'Streak', val: tracker?.streakPoints ?? 0, icon: Flame, color: '#C24B27' },
+                  { label: 'Reading', val: tracker?.readingPoints ?? 0, icon: BookOpen, color: '#183834' },
                   { label: 'Shares', val: tracker?.sharePoints ?? 0, icon: Share2, color: '#9C698B' },
                   { label: 'Languages', val: tracker?.languagePoints ?? 0, icon: Globe, color: '#AB6C00' },
                 ].map((stat) => {
@@ -444,7 +440,7 @@ export default function TrackerLeaderboardScreen() {
               <View className="bg-surface border border-line rounded-xl p-gutter-md gap-gutter-sm">
                 <View className="flex-row items-center justify-between gap-2">
                   <View className="flex-row items-center gap-1.5 flex-1 min-w-0">
-                    <Sparkles size={15} color="#B84E1E" />
+                    <Sparkles size={15} color="#C24B27" />
                     <Text
                       className="font-mono-bold text-[11px] tracking-[0.8px] text-ink uppercase"
                       style={{ flexShrink: 1 }}
@@ -508,10 +504,10 @@ export default function TrackerLeaderboardScreen() {
                           size={isFirst ? 22 : 18}
                           color={
                             entry.rank === 1
-                              ? '#DEAD55'
+                              ? '#D4A148'
                               : entry.rank === 2
-                              ? '#67635C'
-                              : '#B84E1E'
+                              ? '#5B5952'
+                              : '#C24B27'
                           }
                         />
                         <Text
@@ -569,7 +565,7 @@ export default function TrackerLeaderboardScreen() {
 
                 {entries.length === 0 ? (
                   <View className="p-8 items-center gap-2">
-                    <Mic size={20} color="#67635C" />
+                    <Mic size={20} color="#5B5952" />
                     <Text className="font-body text-body-sm text-ink-2 text-center">
                       No ranked readers yet. Log a thought or reading session to claim #1!
                     </Text>

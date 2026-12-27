@@ -45,9 +45,9 @@ export function BackButton({
       className={`rounded-full items-center justify-center shrink-0 ${bgClass}`}
     >
       {variant === 'close' ? (
-        <X size={18} color="#172726" strokeWidth={2} />
+        <X size={18} color="#1A2422" strokeWidth={2} />
       ) : (
-        <ArrowLeft size={18} color="#172726" strokeWidth={1.9} />
+        <ArrowLeft size={18} color="#1A2422" strokeWidth={1.9} />
       )}
     </Pressable>
   );
@@ -76,7 +76,7 @@ export function HomeButton({
       style={{ width: size, height: size }}
       className={`rounded-full items-center justify-center shrink-0 ${bgClass}`}
     >
-      <Home size={16} color="#172726" strokeWidth={1.9} />
+      <Home size={16} color="#1A2422" strokeWidth={1.9} />
     </Pressable>
   );
 }

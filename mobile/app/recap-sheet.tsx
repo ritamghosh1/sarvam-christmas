@@ -130,7 +130,7 @@ export default function RecapSheetScreen() {
       <View
         className="flex-1 bg-surface border-t border-x border-line rounded-t-xl px-gutter-xl pt-gutter-md pb-gutter-xl justify-between"
         style={{
-          shadowColor: '#172726',
+          shadowColor: '#1A2422',
           shadowOpacity: 0.12,
           shadowRadius: 16,
           shadowOffset: { width: 0, height: -4 },
@@ -196,7 +196,7 @@ export default function RecapSheetScreen() {
 
           {loading && (
             <View className="py-gutter-xl items-center gap-gutter-sm">
-              <ActivityIndicator color="#B84E1E" size="large" />
+              <ActivityIndicator color="#C24B27" size="large" />
               <Text className="font-body text-body-md text-ink-2">
                 Generating your spoken recap with Bulbul…
               </Text>

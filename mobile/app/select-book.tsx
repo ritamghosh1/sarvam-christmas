@@ -139,7 +139,7 @@ export default function SelectBookScreen() {
                     accessibilityLabel="Previous chapter"
                     className="w-8 h-8 rounded-full bg-surface border border-line items-center justify-center"
                   >
-                    <Minus size={15} color="#172726" />
+                    <Minus size={15} color="#1A2422" />
                   </Pressable>
 
                   <Text className="font-mono-bold text-mono-md text-ink min-w-[44px] text-center">
@@ -156,7 +156,7 @@ export default function SelectBookScreen() {
                     accessibilityLabel="Next chapter"
                     className="w-8 h-8 rounded-full bg-surface border border-line items-center justify-center"
                   >
-                    <Plus size={15} color="#172726" />
+                    <Plus size={15} color="#1A2422" />
                   </Pressable>
                 </View>
               </View>
@@ -173,7 +173,7 @@ export default function SelectBookScreen() {
                   onChangeText={setNewBookText}
                   onSubmitEditing={handleStartBook}
                   placeholder="e.g. Starting Dune chapter 1"
-                  placeholderTextColor="#757069"
+                  placeholderTextColor="#6E6B63"
                   className="flex-1 min-w-0 font-body text-body-md text-ink bg-background border border-line rounded-DEFAULT px-gutter-md py-gutter-sm"
                 />
                 <Pressable
@@ -184,9 +184,9 @@ export default function SelectBookScreen() {
                   }`}
                 >
                   {adding ? (
-                    <ActivityIndicator color="#FFFCF6" size="small" />
+                    <ActivityIndicator color="#FFFDF8" size="small" />
                   ) : (
-                    <Plus size={18} color="#FFFCF6" strokeWidth={2.2} />
+                    <Plus size={18} color="#FFFDF8" strokeWidth={2.2} />
                   )}
                 </Pressable>
               </View>
@@ -197,12 +197,12 @@ export default function SelectBookScreen() {
 
             {/* Search Bar */}
             <View className="flex-row items-center gap-gutter-sm pb-gutter-sm border-b border-line">
-              <Search size={18} color="#67635C" strokeWidth={1.8} />
+              <Search size={18} color="#5B5952" strokeWidth={1.8} />
               <TextInput
                 value={query}
                 onChangeText={setQuery}
                 placeholder="Filter your books"
-                placeholderTextColor="#67635C"
+                placeholderTextColor="#5B5952"
                 className="flex-1 min-w-0 font-body text-body-md text-ink p-0"
               />
             </View>
@@ -248,7 +248,7 @@ export default function SelectBookScreen() {
                     </View>
 
                     {isSelected && (
-                      <Check size={20} color="#005552" strokeWidth={2.2} />
+                      <Check size={20} color="#183834" strokeWidth={2.2} />
                     )}
                   </Pressable>
                 );

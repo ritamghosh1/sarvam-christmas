@@ -1195,20 +1195,24 @@ async def voice_live_proxy(websocket: WebSocket):
         if not audio_msg.audio_base64:
             return
         agent_audio_chunks_out += 1
-        if agent_audio_sample_rate is None and audio_msg.sample_rate:
-            agent_audio_sample_rate = int(audio_msg.sample_rate)
+        # Samvaad v6 sends 16 kHz PCM16 bytes while occasionally tagging metadata as 8000 Hz.
+        reported_sr = int(audio_msg.sample_rate) if audio_msg.sample_rate else SAMVAAD_SAMPLE_RATE
+        effective_sr = SAMVAAD_SAMPLE_RATE if reported_sr == 8000 else reported_sr
+        if agent_audio_sample_rate is None:
+            agent_audio_sample_rate = effective_sr
         if agent_audio_chunks_out == 1:
             trace_logger.info(
-                "samvaad agent first audio chunk b64_len=%d sample_rate=%s format=%s",
+                "samvaad agent first audio chunk b64_len=%d reported_sr=%s effective_sr=%s format=%s",
                 len(audio_msg.audio_base64),
                 audio_msg.sample_rate,
+                effective_sr,
                 audio_msg.format,
             )
         await session.send_client_event(
             {
                 "event": "audio",
                 "audio_base64": audio_msg.audio_base64,
-                "sample_rate": audio_msg.sample_rate or SAMVAAD_SAMPLE_RATE,
+                "sample_rate": effective_sr,
             }
         )
 
