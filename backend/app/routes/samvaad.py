@@ -219,21 +219,47 @@ def mark_session_ended(session: LiveSamvaadSession) -> None:
     _prune_expired_sessions()
 
 
+def _get_nested_or_dotted(payload: dict[str, Any], container: str, key: str) -> Any:
+    nested = payload.get(container)
+    if isinstance(nested, dict) and key in nested:
+        return nested.get(key)
+    return payload.get(f"{container}.{key}")
+
+
+def _webhook_call_id(payload: dict[str, Any]) -> str:
+    for val in (
+        payload.get("call_id"),
+        payload.get("interaction_id"),
+        payload.get("session_id"),
+        _get_nested_or_dotted(payload, "metadata", "call_id"),
+        _get_nested_or_dotted(payload, "metadata", "interaction_id"),
+        _get_nested_or_dotted(payload, "agent_variables", "session_id"),
+    ):
+        if isinstance(val, str) and val.strip():
+            return val.strip()
+    return ""
+
+
+def _parse_positive_int(value: Any) -> int | None:
+    if value is None or value == "":
+        return None
+    try:
+        return max(1, int(float(value)))
+    except (TypeError, ValueError):
+        return None
+
+
 def resolve_session_from_payload(payload: dict[str, Any]) -> LiveSamvaadSession | None:
     """Resolve server-side session binding strictly by call/interaction/session identifiers."""
     _prune_expired_sessions()
-    meta = payload.get("metadata") if isinstance(payload.get("metadata"), dict) else {}
-    agent_vars = (
-        payload.get("agent_variables") if isinstance(payload.get("agent_variables"), dict) else {}
-    )
 
     for candidate in (
         payload.get("call_id"),
         payload.get("interaction_id"),
         payload.get("session_id"),
-        meta.get("call_id"),
-        meta.get("interaction_id"),
-        agent_vars.get("session_id"),
+        _get_nested_or_dotted(payload, "metadata", "call_id"),
+        _get_nested_or_dotted(payload, "metadata", "interaction_id"),
+        _get_nested_or_dotted(payload, "agent_variables", "session_id"),
     ):
         if isinstance(candidate, str) and candidate:
             if candidate in _sessions_by_interaction:
@@ -243,8 +269,8 @@ def resolve_session_from_payload(payload: dict[str, Any]) -> LiveSamvaadSession 
 
     for ident in (
         payload.get("user_identifier"),
-        meta.get("user_identifier"),
-        agent_vars.get("user_identifier"),
+        _get_nested_or_dotted(payload, "metadata", "user_identifier"),
+        _get_nested_or_dotted(payload, "agent_variables", "user_identifier"),
     ):
         if isinstance(ident, str) and ident in _sessions_by_identifier:
             return _sessions_by_identifier[ident]
@@ -694,7 +720,7 @@ async def samvaad_on_start(
     with start_span(
         "samvaad.webhook.on_start",
         attributes={
-            "samvaad.call_id": str(payload.get("call_id") or payload.get("interaction_id") or ""),
+            "samvaad.call_id": _webhook_call_id(payload),
             "samvaad.session_bound": session is not None,
         },
     ) as span:
@@ -738,7 +764,13 @@ async def samvaad_on_start(
 
 
 def _extract_tool_args(payload: dict[str, Any]) -> dict[str, Any]:
-    for key in ("arguments", "args", "parameters", "input", "data"):
+    """Normalize tool args across nested dicts, JSON strings, and flat dotted keys.
+
+    Sarvam Samvaad tool webhooks send flat dot-prefixed keys such as
+    ``{"arguments.book_id": "...", "arguments.chapter": 2, "session_id": "..."}``.
+    """
+    prefixes = ("arguments", "args", "parameters", "input", "data")
+    for key in prefixes:
         val = payload.get(key)
         if isinstance(val, dict):
             return val
@@ -749,6 +781,18 @@ def _extract_tool_args(payload: dict[str, Any]) -> dict[str, Any]:
                     return parsed
             except json.JSONDecodeError:
                 pass
+
+    extracted: dict[str, Any] = {}
+    for raw_key, val in payload.items():
+        if not isinstance(raw_key, str):
+            continue
+        for prefix in prefixes:
+            marker = f"{prefix}."
+            if raw_key.startswith(marker):
+                extracted[raw_key[len(marker):]] = val
+                break
+    if extracted:
+        return extracted
     return payload
 
 
@@ -765,7 +809,7 @@ async def samvaad_tool_create_book(
         "samvaad.webhook.tool",
         attributes={
             "samvaad.tool": "create_book",
-            "samvaad.call_id": str(payload.get("call_id") or payload.get("interaction_id") or ""),
+            "samvaad.call_id": _webhook_call_id(payload),
             "samvaad.session_bound": session is not None,
         },
     ):
@@ -777,15 +821,17 @@ async def samvaad_tool_create_book(
 
         title = str(args.get("title") or "").strip()
         if not title:
+            trace_logger.warning(
+                "samvaad create_book missing title: top_keys=%s arg_keys=%s",
+                sorted(payload.keys()),
+                sorted(args.keys()),
+            )
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail="title is required",
             )
         author = str(args.get("author")).strip() if args.get("author") else None
-        try:
-            current_chapter = max(1, int(args.get("current_chapter") or 1))
-        except (TypeError, ValueError):
-            current_chapter = 1
+        current_chapter = _parse_positive_int(args.get("current_chapter")) or 1
 
         new_book_id = uuid4()
         await session.send_client_event(
@@ -822,7 +868,7 @@ async def samvaad_tool_set_active_book(
         "samvaad.webhook.tool",
         attributes={
             "samvaad.tool": "set_active_book",
-            "samvaad.call_id": str(payload.get("call_id") or payload.get("interaction_id") or ""),
+            "samvaad.call_id": _webhook_call_id(payload),
             "samvaad.session_bound": session is not None,
         },
     ):
@@ -834,17 +880,16 @@ async def samvaad_tool_set_active_book(
 
         book_id = str(args.get("book_id") or (session.active_book_id or "")).strip()
         if not book_id:
+            trace_logger.warning(
+                "samvaad set_active_book missing book_id: top_keys=%s arg_keys=%s",
+                sorted(payload.keys()),
+                sorted(args.keys()),
+            )
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail="book_id is required",
             )
-        raw_ch = args.get("chapter")
-        chapter: int | None = None
-        if raw_ch is not None:
-            try:
-                chapter = max(1, int(raw_ch))
-            except (TypeError, ValueError):
-                chapter = None
+        chapter = _parse_positive_int(args.get("chapter"))
 
         saving_label = f"Updating to Ch. {chapter}…" if chapter is not None else "Switching book…"
         await session.send_client_event(
@@ -878,7 +923,7 @@ async def samvaad_tool_log_thought(
         "samvaad.webhook.tool",
         attributes={
             "samvaad.tool": "log_reading_thought",
-            "samvaad.call_id": str(payload.get("call_id") or payload.get("interaction_id") or ""),
+            "samvaad.call_id": _webhook_call_id(payload),
             "samvaad.session_bound": session is not None,
         },
     ):
@@ -908,10 +953,9 @@ async def samvaad_tool_log_thought(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail="book_id and raw_text are required",
             )
-        try:
-            chapter = max(1, int(args.get("chapter") or session.current_chapter or 1))
-        except (TypeError, ValueError):
-            chapter = max(1, int(session.current_chapter or 1))
+        chapter = _parse_positive_int(args.get("chapter")) or max(
+            1, int(session.current_chapter or 1)
+        )
         synth = (
             str(args.get("synthesized_note")).strip()
             if args.get("synthesized_note")
@@ -948,7 +992,7 @@ async def samvaad_on_end(
 ):
     payload = _parse_json_body(raw_body)
     session = resolve_session_from_payload(payload)
-    call_id = str(payload.get("call_id") or payload.get("interaction_id") or "")
+    call_id = _webhook_call_id(payload)
     duration_sec = payload.get("duration_seconds") or payload.get("duration")
     detected_lang = payload.get("language") or payload.get("detected_language")
     raw_transcript = payload.get("transcript")

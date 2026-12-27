@@ -202,6 +202,93 @@ def test_tool_webhooks_return_queued_with_pre_generated_uuids():
         assert bg_end.await_count == 1
 
 
+def test_tool_webhooks_unwrap_sarvam_flat_dotted_keys():
+    client = TestClient(app)
+    user_id = uuid4()
+    book_id = uuid4()
+    session = samvaad_mod.LiveSamvaadSession(
+        session_id="sess-flat",
+        user_id=user_id,
+        user_identifier="theia:sess-flat",
+        active_book_id=book_id,
+        active_book_title="Harry Potter and the Philosopher's Stone",
+        current_chapter=1,
+    )
+    samvaad_mod.register_live_session(session)
+
+    with (
+        patch.object(samvaad_mod, "_bg_create_book", new_callable=AsyncMock) as bg_create,
+        patch.object(samvaad_mod, "_bg_set_active_book", new_callable=AsyncMock) as bg_set,
+        patch.object(samvaad_mod, "_bg_log_reading_thought", new_callable=AsyncMock) as bg_log,
+        patch.object(samvaad_mod, "_bg_finalize_call", new_callable=AsyncMock) as bg_end,
+    ):
+        headers = {"X-Samvaad-Webhook-Secret": TEST_WEBHOOK_SECRET}
+
+        r_create = client.post(
+            "/v1/samvaad/tools/create-book",
+            json={
+                "session_id": "sess-flat",
+                "user_identifier": "theia:sess-flat",
+                "arguments.title": "Dune",
+                "arguments.author": "Frank Herbert",
+                "arguments.current_chapter": "3",
+            },
+            headers=headers,
+        )
+        assert r_create.status_code == 200
+        assert r_create.json()["title"] == "Dune"
+        assert r_create.json()["current_chapter"] == 3
+        bg_create.assert_awaited_once()
+        assert bg_create.await_args.kwargs["title"] == "Dune"
+        assert bg_create.await_args.kwargs["current_chapter"] == 3
+
+        r_set = client.post(
+            "/v1/samvaad/tools/set-active-book",
+            json={
+                "session_id": "sess-flat",
+                "user_identifier": "theia:sess-flat",
+                "arguments.book_id": str(book_id),
+                "arguments.chapter": "2",
+            },
+            headers=headers,
+        )
+        assert r_set.status_code == 200
+        assert r_set.json()["chapter"] == 2
+        bg_set.assert_awaited_once()
+        assert bg_set.await_args.kwargs["chapter"] == 2
+
+        r_log = client.post(
+            "/v1/samvaad/tools/log-reading-thought",
+            json={
+                "session_id": "sess-flat",
+                "user_identifier": "theia:sess-flat",
+                "arguments.book_id": str(book_id),
+                "arguments.chapter": 2,
+                "arguments.raw_text": "Hagrid brought Harry a birthday cake.",
+            },
+            headers=headers,
+        )
+        assert r_log.status_code == 200
+        assert r_log.json()["chapter"] == 2
+        bg_log.assert_awaited_once()
+        assert bg_log.await_args.kwargs["raw_text"] == "Hagrid brought Harry a birthday cake."
+        assert bg_log.await_args.kwargs["chapter"] == 2
+
+        r_end = client.post(
+            "/v1/samvaad/on-end",
+            json={
+                "agent_variables.session_id": "sess-flat",
+                "metadata.call_id": "call-flat-1",
+                "duration_seconds": 30,
+                "transcript": [{"role": "user", "text": "Finished ch 2."}],
+            },
+            headers=headers,
+        )
+        assert r_end.status_code == 200
+        assert r_end.json()["turn_count"] == 1
+        bg_end.assert_awaited_once()
+
+
 def test_tool_webhook_rejects_unbound_session():
     client = TestClient(app)
     res = client.post(

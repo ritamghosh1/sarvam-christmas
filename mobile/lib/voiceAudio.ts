@@ -156,7 +156,27 @@ export class LiveVoiceAudioBridge {
       }
     }
 
-    // Use systemDefault on Android so wired/Bluetooth headphones and speaker route cleanly
+    // Android defaults `inCommunication` + `systemDefault` to the earpiece receiver
+    // when no headset is connected. Route to speakerphone unless an external headset is present.
+    let androidCommDevice: 'speaker' | 'systemDefault' = 'speaker';
+    if (Platform.OS === 'android') {
+      try {
+        const preInfo = await api.AudioManager.getDevicesInfo();
+        const hasExternalOutput = (preInfo.availableOutputs ?? []).some((d) => {
+          const cat = (d.category ?? '').toLowerCase();
+          return (
+            cat.length > 0 &&
+            !cat.includes('built-in') &&
+            !cat.includes('earpiece') &&
+            !cat.includes('speaker')
+          );
+        });
+        androidCommDevice = hasExternalOutput ? 'systemDefault' : 'speaker';
+      } catch {
+        androidCommDevice = 'speaker';
+      }
+    }
+
     api.AudioManager.setSystemOptions({
       ios: {
         category: 'playAndRecord',
@@ -165,12 +185,15 @@ export class LiveVoiceAudioBridge {
       },
       android: {
         mode: 'inCommunication',
-        communicationDevice: 'systemDefault',
+        communicationDevice: androidCommDevice,
       },
     });
     // Small tick so setSystemOptions (dispatched on Android main handler) settles before activation
     await new Promise((r) => setTimeout(r, 40));
     await api.AudioManager.setAudioSessionActivity(true).catch(() => {});
+    if (Platform.OS === 'android' && androidCommDevice === 'speaker') {
+      await api.AudioManager.setCommunicationDevice('speaker').catch(() => {});
+    }
 
     this.context = new api.AudioContext({ sampleRate: this.sampleRate });
     if (this.context.state === 'suspended') {
@@ -219,13 +242,24 @@ export class LiveVoiceAudioBridge {
     }
     this.isRunning = true;
 
-    api.AudioManager.getDevicesInfo()
-      .then((info) => {
+    if (Platform.OS === 'android' && androidCommDevice === 'speaker') {
+      await api.AudioManager.setCommunicationDevice('speaker').catch(() => {});
+    }
+
+    Promise.all([
+      api.AudioManager.getDevicesInfo(),
+      Platform.OS === 'android'
+        ? api.AudioManager.getCommunicationDevice().catch(() => null)
+        : Promise.resolve(null),
+    ])
+      .then(([info, commDevice]) => {
         this.onDiag?.({
           preferredRate: api.AudioManager.getDevicePreferredSampleRate(),
           inputs: info.availableInputs?.map((d) => `${d.name}(${d.category})`),
           currentInputs: info.currentInputs?.map((d) => `${d.name}(${d.category})`),
           outputs: info.availableOutputs?.map((d) => `${d.name}(${d.category})`),
+          requestedCommDevice: Platform.OS === 'android' ? androidCommDevice : null,
+          activeCommDevice: commDevice ? `${commDevice.name}(${commDevice.category})` : null,
         });
       })
       .catch(() => {});
