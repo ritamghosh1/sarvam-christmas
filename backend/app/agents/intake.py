@@ -915,6 +915,10 @@ async def run_intake_turn(
         )
 
     await db.commit()
+    if state.active_book is not None:
+        # Refresh server-side `onupdate=func.now()` columns (e.g. updated_at) after
+        # mutating last_chatted_at so BookOut.model_validate never triggers MissingGreenlet.
+        await db.refresh(state.active_book)
 
     return IntakeTurnResponse(
         active_book=BookOut.model_validate(state.active_book) if state.active_book else None,
