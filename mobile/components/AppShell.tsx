@@ -3,14 +3,12 @@ import {
   AudioWaveform,
   BookMarked,
   Home,
-  Keyboard,
   Mic,
-  Plus,
   Trophy,
   User,
 } from 'lucide-react-native';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Image, Modal, Pressable, Text, View } from 'react-native';
+import { Modal, Pressable, Text, View } from 'react-native';
 import Animated, {
   Easing,
   ReduceMotion,
@@ -24,12 +22,9 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useResponsive } from '../lib/responsive';
-import { useTheiaStore } from '../lib/store';
-import { getLanguageOption } from '../lib/types';
 import { LiveToSongbirdOverlay } from './LiveToSongbirdMorph';
 
-interface AppShellProps {
+export interface AppShellProps {
   activeTab: 'home' | 'shelf' | 'tracker' | 'profile';
   onMicPress?: () => void;
   onNewBookPress?: () => void;
@@ -37,22 +32,28 @@ interface AppShellProps {
 }
 
 /**
- * Adaptive layout shell:
- * - Desktop Web (>= 900px): Persistent editorial left sidebar + wide centered canvas.
- * - Mobile-First (iOS / Android / narrow web): Full-bleed view + elevated 5-tab footer.
+ * Native Mobile Shell (iOS / Android):
+ * Full-bleed view + elevated 5-tab bottom bar with Talk mic & Live Mockingjay signal morph.
+ * Desktop web sidebar & pointer FX live cleanly in `AppShell.web.tsx`.
  */
 export function AppShell({
   activeTab,
   onMicPress,
-  onNewBookPress,
   children,
 }: AppShellProps) {
   const router = useRouter();
-  const { isDesktopWeb } = useResponsive();
-  const { profile, userEmail, books } = useTheiaStore();
+  const reduced = useReducedMotion();
+  const launchingLiveRef = useRef(false);
+  const [liveMorphVisible, setLiveMorphVisible] = useState(false);
 
-  const activeLang = getLanguageOption(profile?.preferredLanguage);
-  const readingCount = books.filter((b) => b.status === 'reading').length;
+  const talkScale = useSharedValue(1);
+  const liveScale = useSharedValue(1);
+  const idleRingScale = useSharedValue(1);
+  const idleRingOpacity = useSharedValue(0);
+  const tapGoldScale = useSharedValue(1);
+  const tapGoldOpacity = useSharedValue(0);
+  const tapTealScale = useSharedValue(1);
+  const tapTealOpacity = useSharedValue(0);
 
   const handleMic = () => {
     if (onMicPress) {
@@ -62,24 +63,8 @@ export function AppShell({
     }
   };
 
-  const reduced = useReducedMotion();
-  const launchingLiveRef = useRef(false);
-  const [liveMorphVisible, setLiveMorphVisible] = useState(false);
-
-  // Clean press feedback for the now-steady Talk mic button (bounce/pulse removed)
-  const talkScale = useSharedValue(1);
-
-  // "Mockingjay Signal" animation for Live button: calm idle gold echo + dual tap bloom
-  const liveScale = useSharedValue(1);
-  const idleRingScale = useSharedValue(1);
-  const idleRingOpacity = useSharedValue(0);
-  const tapGoldScale = useSharedValue(1);
-  const tapGoldOpacity = useSharedValue(0);
-  const tapTealScale = useSharedValue(1);
-  const tapTealOpacity = useSharedValue(0);
-
   useEffect(() => {
-    if (isDesktopWeb || reduced) {
+    if (reduced) {
       idleRingScale.value = 1;
       idleRingOpacity.value = 0;
       return;
@@ -111,7 +96,7 @@ export function AppShell({
       -1,
       false
     );
-  }, [isDesktopWeb, reduced, idleRingScale, idleRingOpacity]);
+  }, [reduced, idleRingScale, idleRingOpacity]);
 
   const handleLivePress = () => {
     if (launchingLiveRef.current) return;
@@ -127,7 +112,6 @@ export function AppShell({
       withSpring(1.03, { dampingRatio: 0.72, duration: 220 }),
       withSpring(1, { dampingRatio: 0.85, duration: 200 })
     );
-    // Staggered bloom behind the button, then launch full-screen songbird morph
     tapGoldScale.value = 1;
     tapGoldOpacity.value = 0.88;
     tapGoldScale.value = withTiming(1.86, { duration: 420, easing: easeOut });
@@ -175,257 +159,6 @@ export function AppShell({
     opacity: tapTealOpacity.value,
   }));
 
-  if (isDesktopWeb) {
-    const navItems: {
-      key: 'home' | 'shelf' | 'tracker' | 'write' | 'profile';
-      label: string;
-      icon: typeof Home;
-      onPress: () => void;
-      badge?: string;
-    }[] = [
-      {
-        key: 'home',
-        label: 'Reading Desk',
-        icon: Home,
-        onPress: () => router.replace('/'),
-        badge: readingCount > 0 ? String(readingCount) : undefined,
-      },
-      {
-        key: 'shelf',
-        label: 'My Shelf',
-        icon: BookMarked,
-        onPress: () => router.push('/shelf'),
-        badge: books.length > 0 ? String(books.length) : undefined,
-      },
-      {
-        key: 'tracker',
-        label: 'Tracker & Ranks',
-        icon: Trophy,
-        onPress: () => router.push('/tracker'),
-      },
-      {
-        key: 'write',
-        label: 'Write Thought',
-        icon: Keyboard,
-        onPress: () =>
-          router.push({ pathname: '/capture', params: { mode: 'text' } }),
-      },
-      {
-        key: 'profile',
-        label: 'Profile & Voice',
-        icon: User,
-        onPress: () => router.push('/profile'),
-      },
-    ];
-
-    const displayName =
-      profile?.displayName?.trim() || userEmail?.split('@')[0] || 'Reader';
-    const initial = displayName[0]?.toUpperCase() ?? 'T';
-
-    return (
-      <View className="flex-1 flex-row bg-background">
-        {/* Persistent Editorial Left Sidebar */}
-        <View
-          className="bg-surface border-r border-line px-5 py-6 justify-between"
-          style={{ width: 268 }}
-        >
-          <View className="gap-7">
-            {/* Brand Lockup */}
-            <Pressable
-              onPress={() => router.replace('/')}
-              className="web-btn flex-row items-center gap-3 px-1"
-            >
-              <Image
-                source={require('../assets/logo-mark.png')}
-                style={{ width: 40, height: 40, borderRadius: 20 }}
-                accessibilityLabel="Theia logo"
-              />
-              <View>
-                <Text className="font-headline text-headline-md text-ink leading-[24px]">
-                  Theia
-                </Text>
-                <Text className="font-mono text-[10px] tracking-[0.9px] text-muted uppercase">
-                  Reading Companion
-                </Text>
-              </View>
-            </Pressable>
-
-            {/* Primary Navigation */}
-            <View className="gap-1.5">
-              <Text className="font-mono-bold text-[10px] tracking-[1px] text-muted uppercase px-3 pb-1">
-                Workspace
-              </Text>
-              {navItems.map((item) => {
-                const isActive = item.key === activeTab;
-                const Icon = item.icon;
-                return (
-                  <Pressable
-                    key={item.key}
-                    onPress={item.onPress}
-                    className={`web-nav-pill flex-row items-center justify-between px-3 py-2.5 rounded-md border ${
-                      isActive
-                        ? 'bg-primary-soft border-primary/25'
-                        : 'bg-transparent border-transparent hover:bg-surface-2'
-                    }`}
-                  >
-                    {isActive && <View className="web-nav-active-bar" />}
-                    <View className="flex-row items-center gap-3">
-                      <Icon
-                        size={18}
-                        color={isActive ? '#005552' : '#67635C'}
-                        strokeWidth={isActive ? 2.2 : 1.8}
-                      />
-                      <Text
-                        className={`font-label text-label-lg ${
-                          isActive ? 'text-primary' : 'text-ink-2'
-                        }`}
-                      >
-                        {item.label}
-                      </Text>
-                    </View>
-                    {item.badge && (
-                      <View
-                        className={`px-2 py-0.5 rounded-full ${
-                          isActive ? 'bg-primary/15' : 'bg-surface-2'
-                        }`}
-                      >
-                        <Text
-                          className={`font-mono-bold text-[10px] ${
-                            isActive ? 'text-primary' : 'text-muted'
-                          }`}
-                        >
-                          {item.badge}
-                        </Text>
-                      </View>
-                    )}
-                  </Pressable>
-                );
-              })}
-            </View>
-
-            {/* Primary Editorial Action Stack */}
-            <View className="gap-2.5 pt-2 border-t border-line">
-              <Pressable
-                onPress={handleMic}
-                accessibilityLabel="Talk to Theia"
-                className="web-btn web-magnetic web-mic-aura flex-row items-center justify-center gap-2 py-3 rounded-md bg-terracotta active:opacity-90"
-                style={{
-                  shadowColor: '#172726',
-                  shadowOpacity: 0.1,
-                  shadowRadius: 8,
-                  shadowOffset: { width: 0, height: 3 },
-                }}
-              >
-                <Mic size={17} color="#FFFFFF" strokeWidth={2.2} />
-                <Text className="font-label text-label-lg text-on-terracotta">
-                  Talk to Theia
-                </Text>
-              </Pressable>
-
-              <Pressable
-                onPress={() => router.push('/live')}
-                accessibilityLabel="Start live voice chat"
-                className="web-btn web-magnetic flex-row items-center justify-center gap-2 py-2.5 rounded-md bg-primary-soft border border-primary/30 active:opacity-90"
-              >
-                <AudioWaveform size={16} color="#004340" strokeWidth={2.2} />
-                <Text className="font-label text-label-md text-on-primary-soft">
-                  Live Voice
-                </Text>
-              </Pressable>
-
-              {onNewBookPress && (
-                <Pressable
-                  onPress={onNewBookPress}
-                  accessibilityLabel="Add new book"
-                  className="web-btn web-magnetic web-cta-shimmer flex-row items-center justify-center gap-2 py-2.5 rounded-md bg-primary active:opacity-90"
-                >
-                  <Plus size={16} color="#FFFCF6" strokeWidth={2.4} />
-                  <Text className="font-label text-label-md text-on-primary">
-                    New Book
-                  </Text>
-                </Pressable>
-              )}
-            </View>
-          </View>
-
-          {/* Bottom Profile & Language Card */}
-          <Pressable
-            onPress={() => router.push('/profile')}
-            className="web-spotlight web-card-hover web-btn flex-row items-center gap-3 p-3 rounded-lg bg-background border border-line hover:bg-surface-2"
-          >
-            <View className="w-9 h-9 rounded-full bg-inverse items-center justify-center">
-              <Text className="font-headline text-title-md text-on-inverse">
-                {initial}
-              </Text>
-            </View>
-            <View className="flex-1 min-w-0">
-              <Text
-                className="font-label text-label-md text-ink"
-                numberOfLines={1}
-              >
-                {displayName}
-              </Text>
-              <Text
-                className="font-mono text-[10px] text-muted"
-                numberOfLines={1}
-              >
-                {activeLang.native} · {activeLang.short}
-              </Text>
-            </View>
-          </Pressable>
-        </View>
-
-        {/* Main Wide Web Canvas */}
-        <View
-          className="flex-1 bg-background overflow-hidden"
-          style={{ position: 'relative' }}
-        >
-          {/* Ambient drifting warm paper glow */}
-          <View
-            pointerEvents="none"
-            className="web-orb-a"
-            style={{
-              position: 'absolute',
-              top: -140,
-              right: -120,
-              width: 380,
-              height: 380,
-              borderRadius: 999,
-              backgroundColor: 'rgba(222, 173, 85, 0.14)',
-              ...({ filter: 'blur(78px)' } as object),
-            }}
-          />
-          <View
-            pointerEvents="none"
-            className="web-orb-b"
-            style={{
-              position: 'absolute',
-              bottom: -160,
-              left: -80,
-              width: 340,
-              height: 340,
-              borderRadius: 999,
-              backgroundColor: 'rgba(184, 78, 30, 0.09)',
-              ...({ filter: 'blur(82px)' } as object),
-            }}
-          />
-          <View
-            className="flex-1 web-fade-in"
-            style={{
-              width: '100%',
-              maxWidth: 1120,
-              alignSelf: 'center',
-              zIndex: 1,
-            }}
-          >
-            {children}
-          </View>
-        </View>
-      </View>
-    );
-  }
-
-  // Mobile-First View
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top', 'bottom']}>
       <View className="flex-1 justify-between">
@@ -522,7 +255,6 @@ export function AppShell({
                   position: 'relative',
                 }}
               >
-                {/* Calm idle Mockingjay signal ring (muted gold) */}
                 <Animated.View
                   pointerEvents="none"
                   style={[
@@ -537,7 +269,6 @@ export function AppShell({
                     },
                   ]}
                 />
-                {/* Tap bloom ring 1: muted gold */}
                 <Animated.View
                   pointerEvents="none"
                   style={[
@@ -552,7 +283,6 @@ export function AppShell({
                     },
                   ]}
                 />
-                {/* Tap bloom ring 2: forest teal echo */}
                 <Animated.View
                   pointerEvents="none"
                   style={[

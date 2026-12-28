@@ -32,11 +32,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import {
-  AnimatedAuthCard,
-  AuthEditorialShowcase,
-  AuthMobileHeader,
-} from '../components/AuthShowcase';
+import { AuthScreen } from '../components/AuthScreen';
 import { AppShell } from '../components/AppShell';
 import { MonoBadge } from '../components/Badges';
 import { BookCover } from '../components/BookCover';
@@ -226,7 +222,7 @@ export default function AgentHomeScreen() {
   }
 
   // ---------------------------------------------------------------------------
-  // Unauthenticated View — Separate Desktop Web Split vs. Mobile-First Card
+  // Unauthenticated View — Platform-Split (`AuthScreen.web.tsx` vs `AuthScreen.tsx`)
   // ---------------------------------------------------------------------------
   if (!isAuthenticated) {
     const canSubmit =
@@ -235,8 +231,8 @@ export default function AgentHomeScreen() {
       password.length >= (authMode === 'register' ? 6 : 1) &&
       (authMode === 'login' || displayName.trim().length > 0);
 
-    const authCard = (
-      <AnimatedAuthCard
+    return (
+      <AuthScreen
         authMode={authMode}
         onChangeMode={(mode) => {
           setAuthMode(mode);
@@ -255,46 +251,6 @@ export default function AgentHomeScreen() {
         error={error}
         onSubmit={() => void handleAuthSubmit()}
       />
-    );
-
-    if (isDesktopWeb) {
-      return (
-        <View className="flex-1 flex-row bg-background">
-          <AuthEditorialShowcase />
-
-          {/* Right Warm Paper Auth Panel */}
-          <ScrollView
-            className="bg-background"
-            style={{ flex: 1 }}
-            contentContainerClassName="flex-grow items-center justify-center px-10 py-12"
-            keyboardShouldPersistTaps="handled"
-          >
-            {authCard}
-          </ScrollView>
-        </View>
-      );
-    }
-
-    // Mobile-First Auth View
-    return (
-      <SafeAreaView className="flex-1 bg-background" edges={['top', 'bottom']}>
-        <KeyboardAvoidingView
-          className="flex-1"
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        >
-          <ScrollView
-            className="flex-1"
-            contentContainerClassName="flex-grow justify-center px-gutter-lg py-gutter-xl gap-gutter-lg"
-            keyboardShouldPersistTaps="handled"
-            automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
-            showsVerticalScrollIndicator={false}
-          >
-            <AuthMobileHeader />
-
-            {authCard}
-          </ScrollView>
-        </KeyboardAvoidingView>
-      </SafeAreaView>
     );
   }
 

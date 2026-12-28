@@ -2,7 +2,6 @@ import { Star } from 'lucide-react-native';
 import React, { useEffect } from 'react';
 import {
   LayoutChangeEvent,
-  Platform,
   Pressable,
   PressableProps,
   StyleProp,
@@ -53,22 +52,6 @@ export function EditorialPress({
   const animStyle = useAnimatedStyle(() => ({
     transform: [{ scale: scale.get() }],
   }));
-
-  // On web, NativeWind v4 does not apply className styling reliably to Animated.View,
-  // which previously hid button backgrounds/borders and broke flex: 1 segmented rows.
-  if (Platform.OS === 'web') {
-    return (
-      <Pressable
-        className={`${className ?? ''} web-btn`.trim()}
-        style={[containerStyle, style]}
-        onPressIn={onPressIn}
-        onPressOut={onPressOut}
-        {...rest}
-      >
-        {children}
-      </Pressable>
-    );
-  }
 
   const flat = StyleSheet.flatten([containerStyle, style]);
   const outerLayoutStyle: ViewStyle | undefined =
