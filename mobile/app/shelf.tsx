@@ -19,6 +19,7 @@ import { AppShell } from '../components/AppShell';
 import { BackButton, HomeButton } from '../components/BackButton';
 import { MonoBadge } from '../components/Badges';
 import { BookCover } from '../components/BookCover';
+import { StaggeredEntrance } from '../components/Motion';
 import { PostCompletionRecModal } from '../components/PostCompletionRecModal';
 import { ProfileButton } from '../components/ProfileButton';
 import { RecommendedBookDetailModal } from '../components/RecommendedBookDetailModal';
@@ -181,7 +182,7 @@ export default function ShelfScreen() {
         >
           <Pressable
             onPress={() => setTab('shelf')}
-            className={`flex-1 py-gutter-md items-center ${
+            className={`web-filter-pill flex-1 py-gutter-md items-center ${
               tab === 'shelf' ? 'bg-inverse' : 'bg-surface'
             }`}
           >
@@ -196,7 +197,7 @@ export default function ShelfScreen() {
 
           <Pressable
             onPress={() => setTab('memory')}
-            className={`flex-1 py-gutter-md items-center ${
+            className={`web-filter-pill flex-1 py-gutter-md items-center ${
               tab === 'memory' ? 'bg-inverse' : 'bg-surface'
             }`}
           >
@@ -211,7 +212,7 @@ export default function ShelfScreen() {
         </View>
 
         {tab === 'shelf' ? (
-          <>
+          <StaggeredEntrance key="shelf-tab" offsetY={10} className="gap-gutter-lg">
             {/* Currently Reading */}
             <View className="gap-gutter-md">
               <Text className="font-headline text-headline-md text-ink">
@@ -226,10 +227,14 @@ export default function ShelfScreen() {
                       <View
                         key={book.id}
                         style={{ width: isDesktopWeb ? '48.8%' : '100%' }}
-                        className="bg-surface border border-line rounded-xl p-gutter-md gap-gutter-md"
+                        className={`bg-surface border border-line rounded-xl p-gutter-md gap-gutter-md ${
+                          isDesktopWeb ? 'web-spotlight web-tilt-card web-card-hover' : ''
+                        }`}
                       >
                         <View className="flex-row items-center gap-gutter-md">
-                          <BookCover book={book} width={48} height={68} />
+                          <View className={isDesktopWeb ? 'web-book-lift' : undefined}>
+                            <BookCover book={book} width={48} height={68} />
+                          </View>
                           <View className="flex-1 min-w-0 gap-1">
                             <View className="flex-row items-center gap-gutter-sm flex-wrap">
                               <Text
@@ -318,12 +323,14 @@ export default function ShelfScreen() {
                       style={{ width: isDesktopWeb ? 148 : colWidth }}
                       className="gap-gutter-xs"
                     >
-                      <BookCover
-                        book={book}
-                        width={isDesktopWeb ? 148 : colWidth}
-                        height={isDesktopWeb ? 202 : Math.round(colWidth * 1.35)}
-                        showPostedDot
-                      />
+                      <View className={isDesktopWeb ? 'web-book-lift' : undefined}>
+                        <BookCover
+                          book={book}
+                          width={isDesktopWeb ? 148 : colWidth}
+                          height={isDesktopWeb ? 202 : Math.round(colWidth * 1.35)}
+                          showPostedDot
+                        />
+                      </View>
                       <Text
                         className="font-title text-body-sm text-ink"
                         numberOfLines={2}
@@ -467,11 +474,11 @@ export default function ShelfScreen() {
                 )}
               </View>
             )}
-          </>
+          </StaggeredEntrance>
         ) : null}
 
         {/* Cross-Book Taste Profile */}
-        <View className="bg-surface border border-line rounded-lg p-gutter-lg gap-gutter-md">
+        <View className="web-spotlight web-card-hover bg-surface border border-line rounded-lg p-gutter-lg gap-gutter-md">
           <View className="gap-gutter-xs">
             <Text className="font-headline text-headline-sm text-ink">
               Your Cross-Book Taste Profile

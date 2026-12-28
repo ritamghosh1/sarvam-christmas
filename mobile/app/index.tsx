@@ -450,7 +450,7 @@ export default function AgentHomeScreen() {
             <EditorialPress
               key={note.id}
               onPress={() => router.push(`/stage/${heroBook.id}`)}
-              className="bg-surface border border-line rounded-lg p-gutter-md gap-1.5"
+              className="web-spotlight web-card-hover bg-surface border border-line rounded-lg p-gutter-md gap-1.5"
             >
               <View className="flex-row items-center justify-between gap-2">
                 <View className="flex-1 min-w-0 flex-row items-center gap-gutter-sm flex-wrap">
@@ -575,7 +575,7 @@ export default function AgentHomeScreen() {
             <Pressable
               onPress={openRecommendationsModal}
               accessibilityLabel="Open book recommendations"
-              className="flex-row items-center gap-1 px-2.5 py-2 rounded-full bg-terracotta-soft border border-terracotta/25 active:opacity-90 shrink-0"
+              className="web-filter-pill flex-row items-center gap-1 px-2.5 py-2 rounded-full bg-terracotta-soft border border-terracotta/25 active:opacity-90 shrink-0"
             >
               <Sparkles size={13} color="#C24B27" />
               <Text className="font-label text-label-sm text-on-terracotta-soft">
@@ -626,7 +626,7 @@ export default function AgentHomeScreen() {
               <EditorialPress
                 onPress={() => setSwitcherOpen(true)}
                 style={{ maxWidth: '100%', flexShrink: 1 }}
-                className="flex-row items-center gap-1.5 px-3 py-1.5 rounded-full bg-primary-soft border border-primary/25"
+                className="web-filter-pill flex-row items-center gap-1.5 px-3 py-1.5 rounded-full bg-primary-soft border border-primary/25"
                 accessibilityLabel="Switch active reading book"
               >
                 <Text
@@ -659,19 +659,23 @@ export default function AgentHomeScreen() {
                     shadowOffset: { width: 0, height: 5 },
                     elevation: 3,
                   }}
-                  className="bg-surface rounded-xl p-gutter-md gap-gutter-md border border-primary/40"
+                  className={`bg-surface rounded-xl p-gutter-md gap-gutter-md border border-primary/40 ${
+                    isDesktopWeb ? 'web-spotlight web-tilt-card' : ''
+                  }`}
                 >
                   <Pressable
                     onPress={() => openBookToCapture(heroBook, 'text')}
                     className="flex-row items-center gap-gutter-md"
                   >
-                    <BookCover book={heroBook} width={68} height={96} />
+                    <View className={isDesktopWeb ? 'web-book-lift' : undefined}>
+                      <BookCover book={heroBook} width={68} height={96} />
+                    </View>
                     <View className="flex-1 min-w-0 gap-1.5">
                       <View className="flex-row items-center justify-between gap-2">
                         <View className="flex-1 min-w-0 flex-row items-center gap-1.5 flex-wrap">
                           <MonoBadge label={`CH. ${heroBook.currentChapter}`} />
                           <View className="flex-row items-center gap-1 px-2 py-0.5 rounded-full bg-primary-soft">
-                            <View className="w-1.5 h-1.5 rounded-full bg-primary" />
+                            <View className="w-1.5 h-1.5 rounded-full bg-primary web-dot-ping" />
                             <Text className="font-mono-bold text-[9px] text-on-primary-soft uppercase">
                               {heroBook.status === 'finished' ? 'Finished' : 'Active'}
                             </Text>
@@ -716,7 +720,7 @@ export default function AgentHomeScreen() {
                     <EditorialPress
                       onPress={() => openBookToCapture(heroBook, 'text')}
                       style={{ flexGrow: 1, minWidth: 78 }}
-                      className="flex-row items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg bg-primary-soft"
+                      className="web-filter-pill flex-row items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg bg-primary-soft"
                     >
                       <Keyboard size={13} color="#122B28" strokeWidth={2} />
                       <Text className="font-label text-label-sm text-on-primary-soft">
@@ -729,7 +733,7 @@ export default function AgentHomeScreen() {
                         setActiveBookId(heroBook.id);
                         router.push('/recap-sheet');
                       }}
-                      className="flex-row items-center justify-center gap-1 px-2.5 py-2 rounded-lg bg-terracotta-soft shrink-0"
+                      className="web-filter-pill flex-row items-center justify-center gap-1 px-2.5 py-2 rounded-lg bg-terracotta-soft shrink-0"
                     >
                       <Headphones size={13} color="#C24B27" strokeWidth={2} />
                       <Text className="font-label text-label-sm text-on-terracotta-soft">
@@ -743,7 +747,7 @@ export default function AgentHomeScreen() {
                         router.push(`/stage/${heroBook.id}`);
                       }}
                       accessibilityLabel="Open review and post creation flow"
-                      className="flex-row items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-primary shrink-0"
+                      className="web-magnetic web-cta-shimmer flex-row items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-primary shrink-0"
                     >
                       <PenLine size={13} color="#FFFDF8" strokeWidth={2} />
                       <Text className="font-label text-label-sm text-on-primary">
@@ -824,7 +828,7 @@ export default function AgentHomeScreen() {
               <View className="flex-row flex-wrap items-center justify-center gap-gutter-sm">
                 <EditorialPress
                   onPress={() => setNewBookOpen(true)}
-                  className="px-gutter-md py-2.5 rounded-full bg-primary"
+                  className="web-magnetic web-cta-shimmer px-gutter-md py-2.5 rounded-full bg-primary"
                 >
                   <Text className="font-label text-label-md text-on-primary">
                     + Add Book

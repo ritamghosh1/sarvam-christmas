@@ -190,7 +190,7 @@ export default function TrackerLeaderboardScreen() {
             accessibilityRole="tab"
             accessibilityState={{ selected: tab === 'tracker' }}
             style={{ flex: 1 }}
-            className={`py-2.5 px-3 rounded-lg flex-row items-center justify-center gap-2 border ${
+            className={`web-filter-pill py-2.5 px-3 rounded-lg flex-row items-center justify-center gap-2 border ${
               tab === 'tracker'
                 ? 'bg-primary border-primary'
                 : 'bg-transparent border-transparent'
@@ -211,7 +211,7 @@ export default function TrackerLeaderboardScreen() {
             accessibilityRole="tab"
             accessibilityState={{ selected: tab === 'leaderboard' }}
             style={{ flex: 1 }}
-            className={`py-2.5 px-3 rounded-lg flex-row items-center justify-center gap-2 border ${
+            className={`web-filter-pill py-2.5 px-3 rounded-lg flex-row items-center justify-center gap-2 border ${
               tab === 'leaderboard'
                 ? 'bg-primary border-primary'
                 : 'bg-transparent border-transparent'
@@ -234,7 +234,7 @@ export default function TrackerLeaderboardScreen() {
             {/* Hero Streak & Daily Goal Card */}
             <StaggeredEntrance delay={0}>
               <View
-                className="bg-inverse rounded-xl p-gutter-xl gap-gutter-md"
+                className="web-spotlight web-card-hover bg-inverse rounded-xl p-gutter-xl gap-gutter-md"
                 style={{
                   shadowColor: '#1A2422',
                   shadowOpacity: 0.14,

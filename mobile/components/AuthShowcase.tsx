@@ -238,10 +238,38 @@ function PulsingMonogram({
   );
 }
 
+const MARQUEE_LANGUAGES = [
+  'English',
+  'বাংলা',
+  'हिन्दी',
+  'தமிழ்',
+  'తెలుగు',
+  'ಕನ್ನಡ',
+  'മലയാളം',
+  'मराठी',
+  'ગુજરાતી',
+  'ਪੰਜਾਬੀ',
+  'অসমীয়া',
+  'ଓଡ଼ିଆ',
+  'اردو',
+];
+
+const INK_MOTES = [
+  { left: '12%', bottom: '18%', delay: '0s', dur: '8.5s', color: '#D4A148', size: 5 },
+  { left: '28%', bottom: '10%', delay: '1.8s', dur: '10s', color: '#C24B27', size: 6 },
+  { left: '54%', bottom: '14%', delay: '3.2s', dur: '9.2s', color: '#F6EFE2', size: 4 },
+  { left: '72%', bottom: '22%', delay: '0.9s', dur: '11s', color: '#D4A148', size: 5 },
+  { left: '84%', bottom: '8%', delay: '4.1s', dur: '9.6s', color: '#C24B27', size: 4 },
+  { left: '42%', bottom: '26%', delay: '2.5s', dur: '10.8s', color: '#F6EFE2', size: 5 },
+];
+
+const HEADLINE_WORDS = ['Remember', 'every', 'chapter', 'in', 'your', 'own', 'voice.'];
+
 /**
  * Desktop Web left-side editorial showcase panel with ambient drifting orbs,
- * floating multilingual literary script glyphs, pulsing monogram, live voice
- * waveform, and auto-cycling sample Thought Card.
+ * floating multilingual literary script glyphs (mouse parallax), rising ink motes,
+ * kinetic word-by-word headline reveal, 3D tilt spotlight Thought Card with
+ * animated slide progress, and infinite pause-on-hover language marquee.
  */
 export function AuthEditorialShowcase() {
   const [activeSlide, setActiveSlide] = useState(0);
@@ -288,39 +316,66 @@ export function AuthEditorialShowcase() {
       className="bg-inverse px-14 py-12 justify-between overflow-hidden"
       style={{ flex: 1.15, position: 'relative' }}
     >
-      {/* Ambient Drifting Glow Orbs (Sanzo Wada #156 Ochre + Terracotta) */}
+      {/* Ambient Drifting Glow Orbs (Sanzo Wada #156 Ochre + Terracotta) + Mouse Parallax */}
       <View
         pointerEvents="none"
-        className={isWeb ? 'web-orb-a' : undefined}
-        style={{
-          position: 'absolute',
-          top: -110,
-          right: -90,
-          width: 440,
-          height: 440,
-          borderRadius: 999,
-          backgroundColor: 'rgba(212, 161, 72, 0.28)',
-          ...(isWeb ? ({ filter: 'blur(72px)' } as object) : {}),
-        }}
-      />
+        className={isWeb ? 'web-parallax-slow' : undefined}
+        style={{ position: 'absolute', top: -110, right: -90, width: 440, height: 440 }}
+      >
+        <View
+          className={isWeb ? 'web-orb-a' : undefined}
+          style={{
+            width: 440,
+            height: 440,
+            borderRadius: 999,
+            backgroundColor: 'rgba(212, 161, 72, 0.30)',
+            ...(isWeb ? ({ filter: 'blur(72px)' } as object) : {}),
+          }}
+        />
+      </View>
       <View
         pointerEvents="none"
-        className={isWeb ? 'web-orb-b' : undefined}
-        style={{
-          position: 'absolute',
-          bottom: -140,
-          left: -100,
-          width: 480,
-          height: 480,
-          borderRadius: 999,
-          backgroundColor: 'rgba(194, 75, 39, 0.24)',
-          ...(isWeb ? ({ filter: 'blur(84px)' } as object) : {}),
-        }}
-      />
+        className={isWeb ? 'web-parallax-fast' : undefined}
+        style={{ position: 'absolute', bottom: -140, left: -100, width: 480, height: 480 }}
+      >
+        <View
+          className={isWeb ? 'web-orb-b' : undefined}
+          style={{
+            width: 480,
+            height: 480,
+            borderRadius: 999,
+            backgroundColor: 'rgba(194, 75, 39, 0.26)',
+            ...(isWeb ? ({ filter: 'blur(84px)' } as object) : {}),
+          }}
+        />
+      </View>
 
-      {/* Floating Multilingual Script Watermarks */}
+      {/* Rising Literary Ink Motes */}
       {isWeb && (
         <View pointerEvents="none" style={{ position: 'absolute', inset: 0 }}>
+          {INK_MOTES.map((m, idx) => (
+            <View
+              key={idx}
+              className="web-mote"
+              style={
+                {
+                  left: m.left,
+                  bottom: m.bottom,
+                  width: m.size,
+                  height: m.size,
+                  backgroundColor: m.color,
+                  animationDelay: m.delay,
+                  animationDuration: m.dur,
+                } as object
+              }
+            />
+          ))}
+        </View>
+      )}
+
+      {/* Floating Multilingual Script Watermarks (with depth mouse parallax) */}
+      {isWeb && (
+        <View pointerEvents="none" className="web-parallax-fast" style={{ position: 'absolute', inset: 0 }}>
           <Text
             className="font-headline web-glyph-float-a"
             style={{
@@ -416,13 +471,23 @@ export function AuthEditorialShowcase() {
             borderRadius: 999,
           }}
         />
-        <Text
-          className={`font-headline text-[44px] leading-[50px] text-on-inverse ${
-            isWeb ? 'web-stagger-2' : ''
-          }`}
-        >
-          Remember every chapter in your own voice.
-        </Text>
+        <View className="flex-row flex-wrap" style={{ columnGap: 10, rowGap: 2 }}>
+          {HEADLINE_WORDS.map((word, idx) => (
+            <Text
+              key={word}
+              className={`font-headline text-[44px] leading-[50px] text-on-inverse ${
+                isWeb ? 'web-word-reveal' : ''
+              }`}
+              style={
+                isWeb
+                  ? ({ animationDelay: `${110 + idx * 65}ms` } as object)
+                  : undefined
+              }
+            >
+              {word}
+            </Text>
+          ))}
+        </View>
         <Text
           className={`font-body text-[16px] leading-[26px] text-primary-soft ${
             isWeb ? 'web-stagger-3' : ''
@@ -431,17 +496,44 @@ export function AuthEditorialShowcase() {
           Speak freely in English, Bengali, Hindi, or any Indian language. Theia keeps your notes chapter-locked, spoiler-free, and grounded strictly in what you actually thought.
         </Text>
 
-        {/* Live Cycling Ivory Thought Card */}
+        {/* Live Cycling Ivory Thought Card (3D Mouse Tilt + Spotlight Sheen + Slide Progress) */}
         <View className={isWeb ? 'web-stagger-4 web-card-float' : undefined}>
           <View
-            className="bg-surface rounded-xl p-5 gap-3 border border-line"
+            className={`bg-surface rounded-xl p-5 gap-3 border border-line ${
+              isWeb ? 'web-tilt-card web-spotlight' : ''
+            }`}
             style={{
               shadowColor: '#070C0C',
-              shadowOpacity: 0.22,
-              shadowRadius: 24,
-              shadowOffset: { width: 0, height: 12 },
+              shadowOpacity: 0.24,
+              shadowRadius: 28,
+              shadowOffset: { width: 0, height: 14 },
             }}
           >
+            {/* 4.5s Slide Progress Bar */}
+            {isWeb && (
+              <View
+                pointerEvents="none"
+                style={{
+                  position: 'absolute',
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  height: 3,
+                  backgroundColor: 'rgba(24,56,52,0.08)',
+                  zIndex: 3,
+                }}
+              >
+                <View
+                  key={`prog-${activeSlide}`}
+                  className="web-progress-fill"
+                  style={{
+                    height: 3,
+                    width: '100%',
+                    backgroundColor: '#C24B27',
+                  }}
+                />
+              </View>
+            )}
             <View className="flex-row items-center justify-between gap-2">
               <View className="flex-row items-center gap-2">
                 <View
@@ -513,26 +605,43 @@ export function AuthEditorialShowcase() {
         </View>
       </View>
 
-      {/* Footer Feature Chips */}
+      {/* Footer Infinite Multilingual Marquee + Feature Chips */}
       <View
-        className={`flex-row flex-wrap items-center gap-3 ${
-          isWeb ? 'web-stagger-5' : ''
-        }`}
+        className={`gap-3 ${isWeb ? 'web-stagger-5' : ''}`}
         style={{ zIndex: 2 }}
       >
-        {['22+ Indian Languages', 'Anti-Spoiler Lock', 'Grounded Reviews'].map(
-          (feat) => (
-            <View
-              key={feat}
-              className="px-3 py-1.5 rounded-full border border-on-inverse/20"
-              style={{ backgroundColor: 'rgba(255,253,248,0.06)' }}
-            >
-              <Text className="font-mono text-[10px] tracking-[0.4px] text-primary-soft">
-                {feat}
-              </Text>
+        {isWeb && (
+          <View className="web-marquee">
+            <View className="web-marquee-track">
+              {[...MARQUEE_LANGUAGES, ...MARQUEE_LANGUAGES].map((lang, idx) => (
+                <Text
+                  key={`${lang}-${idx}`}
+                  className="font-headline text-[14px]"
+                  style={{ color: idx % 3 === 0 ? '#D4A148' : 'rgba(246,239,226,0.58)' }}
+                >
+                  {lang}
+                </Text>
+              ))}
             </View>
-          )
+          </View>
         )}
+        <View className="flex-row flex-wrap items-center gap-3">
+          {['22+ Indian Languages', 'Anti-Spoiler Lock', 'Grounded Reviews'].map(
+            (feat) => (
+              <View
+                key={feat}
+                className={`px-3 py-1.5 rounded-full border border-on-inverse/20 ${
+                  isWeb ? 'web-filter-pill' : ''
+                }`}
+                style={{ backgroundColor: 'rgba(255,253,248,0.06)' }}
+              >
+                <Text className="font-mono text-[10px] tracking-[0.4px] text-primary-soft">
+                  {feat}
+                </Text>
+              </View>
+            )
+          )}
+        </View>
       </View>
     </View>
   );
@@ -793,8 +902,8 @@ export function AnimatedAuthCard({
           },
         ]}
         className={`bg-surface border border-line rounded-xl p-gutter-xl gap-gutter-md w-full ${
-          error && isWeb ? 'web-shake' : ''
-        }`}
+          isWeb ? 'web-spotlight' : ''
+        } ${error && isWeb ? 'web-shake' : ''}`}
       >
         {/* Dynamic Header Copy */}
         <Animated.View style={copyAnimStyle} className="gap-1">
@@ -985,7 +1094,7 @@ export function AnimatedAuthCard({
           className={`py-3.5 rounded-md flex-row items-center justify-center gap-2 ${
             canSubmit
               ? isWeb
-                ? 'bg-primary web-cta-shimmer'
+                ? 'bg-primary web-cta-shimmer web-magnetic'
                 : 'bg-primary'
               : 'bg-line'
           }`}

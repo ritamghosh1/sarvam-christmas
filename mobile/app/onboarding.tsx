@@ -279,7 +279,7 @@ export default function OnboardingScreen() {
                   key={opt.code}
                   onPress={() => setSelectedLang(opt.code)}
                   style={{ width: isDesktopWeb ? '18.2%' : '48%' }}
-                  className={`web-card-hover web-btn p-3.5 rounded-lg border gap-1.5 ${
+                  className={`web-spotlight web-tilt-card web-card-hover web-btn p-3.5 rounded-lg border gap-1.5 ${
                     selected
                       ? 'bg-primary border-primary'
                       : 'bg-background border-line active:bg-surface-2'
@@ -343,7 +343,7 @@ export default function OnboardingScreen() {
             <Pressable
               onPress={() => void handleContinueFromLanguage()}
               disabled={savingLang}
-              className="web-btn web-cta-shimmer flex-row items-center gap-2 px-6 py-3.5 rounded-md bg-primary active:opacity-90"
+              className="web-btn web-magnetic web-cta-shimmer flex-row items-center gap-2 px-6 py-3.5 rounded-md bg-primary active:opacity-90"
             >
               {savingLang ? (
                 <ActivityIndicator color="#FFFDF8" size="small" />
@@ -387,7 +387,7 @@ export default function OnboardingScreen() {
                   key={genre.id}
                   onPress={() => toggleGenre(genre.id)}
                   style={{ width: isDesktopWeb ? '31.8%' : '48%' }}
-                  className={`web-card-hover web-btn p-3.5 rounded-lg border gap-1 ${
+                  className={`web-spotlight web-tilt-card web-card-hover web-btn p-3.5 rounded-lg border gap-1 ${
                     selected
                       ? 'bg-primary border-primary'
                       : 'bg-background border-line active:bg-surface-2'
@@ -432,7 +432,7 @@ export default function OnboardingScreen() {
 
             <Pressable
               onPress={handleContinueFromGenres}
-              className={`web-btn web-cta-shimmer flex-row items-center gap-2 py-3.5 rounded-md bg-primary active:opacity-90 ${
+              className={`web-btn web-magnetic web-cta-shimmer flex-row items-center gap-2 py-3.5 rounded-md bg-primary active:opacity-90 ${
                 isDesktopWeb ? 'px-6' : 'px-4'
               }`}
             >
@@ -583,7 +583,7 @@ export default function OnboardingScreen() {
 
             <Pressable
               onPress={handleFinish}
-              className={`web-btn web-cta-shimmer flex-row items-center gap-2 py-3.5 rounded-md bg-inverse active:opacity-90 ${
+              className={`web-btn web-magnetic web-cta-shimmer flex-row items-center gap-2 py-3.5 rounded-md bg-inverse active:opacity-90 ${
                 isDesktopWeb ? 'px-6' : 'px-4'
               }`}
             >
