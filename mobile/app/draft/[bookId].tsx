@@ -620,48 +620,54 @@ export default function DraftReviewStudioScreen() {
                   </View>
                 )}
 
-                {activeDraft.paragraphs.map((para) => {
-                  const isTargeted = para.id === targetParagraphId;
-                  const showAccent = Boolean(para.appliedComment) || isTargeted;
-                  const displayText =
-                    targetLang !== 'orig' && translatedParas[para.id]
-                      ? translatedParas[para.id]
-                      : para.text;
-                  return (
-                    <Pressable
-                      key={para.id}
-                      onPress={() =>
-                        setTargetParagraphId((prev) =>
-                          prev === para.id ? null : para.id
-                        )
-                      }
-                      className={
-                        showAccent
-                          ? 'border-l-2 border-terracotta pl-gutter-md gap-gutter-md'
-                          : ''
-                      }
-                    >
-                      <Text className="font-headline-regular text-body-lg text-ink">
-                        {displayText}{' '}
-                        <SourceChip
-                          label={para.sourceLabel}
-                          tone={para.isPinnedSource ? 'terracotta' : 'neutral'}
-                        />
-                      </Text>
-
-                      {para.appliedComment && (
-                        <View className="bg-surface-2 border border-line rounded-DEFAULT p-gutter-md">
-                          <Text className="font-body text-body-sm text-ink">
-                            You commented: “{para.appliedComment.text}” →{' '}
-                            <Text className="font-label text-primary">
-                              Applied in v{para.appliedComment.appliedInVersion}
-                            </Text>
+                  <StaggeredEntrance
+                    key={`draft-${activeDraft.version}-${targetLang}-${scriptMode}`}
+                    offsetY={10}
+                    className="gap-gutter-md"
+                  >
+                    {activeDraft.paragraphs.map((para) => {
+                      const isTargeted = para.id === targetParagraphId;
+                      const showAccent = Boolean(para.appliedComment) || isTargeted;
+                      const displayText =
+                        targetLang !== 'orig' && translatedParas[para.id]
+                          ? translatedParas[para.id]
+                          : para.text;
+                      return (
+                        <Pressable
+                          key={para.id}
+                          onPress={() =>
+                            setTargetParagraphId((prev) =>
+                              prev === para.id ? null : para.id
+                            )
+                          }
+                          className={
+                            showAccent
+                              ? 'border-l-2 border-terracotta pl-gutter-md gap-gutter-md'
+                              : ''
+                          }
+                        >
+                          <Text className="font-headline-regular text-body-lg text-ink">
+                            {displayText}{' '}
+                            <SourceChip
+                              label={para.sourceLabel}
+                              tone={para.isPinnedSource ? 'terracotta' : 'neutral'}
+                            />
                           </Text>
-                        </View>
-                      )}
-                    </Pressable>
-                  );
-                })}
+
+                          {para.appliedComment && (
+                            <View className="bg-surface-2 border border-line rounded-DEFAULT p-gutter-md">
+                              <Text className="font-body text-body-sm text-ink">
+                                You commented: “{para.appliedComment.text}” →{' '}
+                                <Text className="font-label text-primary">
+                                  Applied in v{para.appliedComment.appliedInVersion}
+                                </Text>
+                              </Text>
+                            </View>
+                          )}
+                        </Pressable>
+                      );
+                    })}
+                  </StaggeredEntrance>
 
                 {/* Share & Score Bar */}
                 <View className="pt-gutter-md border-t border-line gap-2">

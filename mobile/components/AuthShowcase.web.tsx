@@ -879,7 +879,7 @@ export function AnimatedAuthCard({
   return (
     <View
       className={isWeb ? 'web-fade-scale w-full' : 'w-full'}
-      style={{ maxWidth: 452, position: 'relative' }}
+      style={{ maxWidth: 520, position: 'relative' }}
     >
       {/* Subtle ambient paper glow behind the card on desktop */}
       {isWeb && (
@@ -888,10 +888,10 @@ export function AnimatedAuthCard({
           className="web-orb-b"
           style={{
             position: 'absolute',
-            inset: -28,
-            borderRadius: 36,
-            backgroundColor: 'rgba(212, 161, 72, 0.12)',
-            ...({ filter: 'blur(36px)' } as object),
+            inset: -34,
+            borderRadius: 40,
+            backgroundColor: 'rgba(222, 173, 85, 0.16)',
+            ...({ filter: 'blur(42px)' } as object),
           }}
         />
       )}
@@ -900,43 +900,60 @@ export function AnimatedAuthCard({
         style={[
           cardAnimStyle,
           {
+            padding: 38,
+            rowGap: 24,
+            borderRadius: 20,
             shadowColor: '#004340',
-            shadowOpacity: 0.08,
-            shadowRadius: 24,
-            shadowOffset: { width: 0, height: 10 },
+            shadowOpacity: 0.09,
+            shadowRadius: 28,
+            shadowOffset: { width: 0, height: 12 },
             elevation: 3,
           },
         ]}
-        className={`bg-surface border border-line rounded-xl p-gutter-xl gap-gutter-md w-full ${
-          isWeb ? 'web-spotlight' : ''
+        className={`bg-surface w-full overflow-hidden ${
+          isWeb ? 'web-spotlight web-auth-card-glow' : 'border border-line'
         } ${error && isWeb ? 'web-shake' : ''}`}
       >
+        {/* Subtle top gold hairline accent */}
+        <View
+          pointerEvents="none"
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            right: 0,
+            height: 2.5,
+            backgroundColor: '#DEAD55',
+            opacity: 0.9,
+          }}
+        />
+
         {/* Dynamic Header Copy */}
-        <Animated.View style={copyAnimStyle} className="gap-1">
-          <View className="flex-row items-center gap-2">
-            <Text className="font-headline text-headline-md text-ink">
+        <Animated.View style={[copyAnimStyle, { rowGap: 6 }]}>
+          <View className="flex-row items-center gap-2.5">
+            <Text className="font-headline text-[28px] leading-[34px] text-ink">
               {authMode === 'login' ? 'Welcome back' : 'Create your desk'}
             </Text>
             {authMode === 'register' && (
-              <View className="px-2 py-0.5 rounded-full bg-primary-soft border border-primary/20">
+              <View className="px-2.5 py-0.5 rounded-full bg-primary-soft border border-primary/20">
                 <Text className="font-mono-bold text-[9px] text-primary uppercase">
                   New
                 </Text>
               </View>
             )}
           </View>
-          <Text className="font-body text-body-sm text-ink-2">
+          <Text className="font-body text-body-md text-ink-2 leading-[22px]">
             {authMode === 'login'
               ? 'Sign in to jump straight back to your Reading Desk.'
-              : 'Next, you will pick your language, genres, and opening shelf.'}
+              : 'Create your account to personalize your language and shelf.'}
           </Text>
         </Animated.View>
 
-        {/* Spring-Animated Sliding Segmented Control */}
+        {/* Roomy Spring-Animated Sliding Segmented Control */}
         <View
           onLayout={handleTrackLayout}
-          className="flex-row bg-surface-2 rounded-lg p-1 border border-line"
-          style={{ position: 'relative' }}
+          className="flex-row bg-surface-2 border border-line"
+          style={{ position: 'relative', borderRadius: 12, padding: 5 }}
         >
           {trackWidth > 0 && (
             <Animated.View
@@ -945,17 +962,17 @@ export function AnimatedAuthCard({
                 thumbStyle,
                 {
                   position: 'absolute',
-                  top: 4,
-                  left: 4,
-                  bottom: 4,
-                  width: (trackWidth - 8) / 2,
-                  borderRadius: 6,
+                  top: 5,
+                  left: 5,
+                  bottom: 5,
+                  width: (trackWidth - 10) / 2,
+                  borderRadius: 8,
                   backgroundColor: '#FFFDF9',
                   borderWidth: 1,
-                  borderColor: 'rgba(24, 56, 52, 0.16)',
+                  borderColor: 'rgba(0, 85, 82, 0.16)',
                   shadowColor: '#005552',
-                  shadowOpacity: 0.08,
-                  shadowRadius: 6,
+                  shadowOpacity: 0.09,
+                  shadowRadius: 8,
                   shadowOffset: { width: 0, height: 2 },
                 },
               ]}
@@ -965,7 +982,7 @@ export function AnimatedAuthCard({
             onPress={() => onChangeMode('login')}
             accessibilityRole="tab"
             accessibilityState={{ selected: authMode === 'login' }}
-            className="flex-1 py-2.5 rounded-md items-center justify-center"
+            className="flex-1 py-3 rounded-lg items-center justify-center"
             style={{ zIndex: 1 }}
           >
             <Text
@@ -980,7 +997,7 @@ export function AnimatedAuthCard({
             onPress={() => onChangeMode('register')}
             accessibilityRole="tab"
             accessibilityState={{ selected: authMode === 'register' }}
-            className="flex-1 py-2.5 rounded-md items-center justify-center"
+            className="flex-1 py-3 rounded-lg items-center justify-center"
             style={{ zIndex: 1 }}
           >
             <Text
@@ -993,114 +1010,145 @@ export function AnimatedAuthCard({
           </Pressable>
         </View>
 
-        {/* Animated Name Field (Create Account only) */}
-        {authMode === 'register' && (
-          <Animated.View style={nameAnimStyle} className="gap-1.5">
-            <Text className="font-mono-bold text-[10px] tracking-[0.8px] text-muted uppercase">
-              Name
+        {/* Form Fields with Generous Label-to-Input Clearance */}
+        <View style={{ rowGap: 20 }}>
+          {/* Animated Name Field (Create Account only) */}
+          {authMode === 'register' && (
+            <Animated.View style={[nameAnimStyle, { rowGap: 10 }]}>
+              <Text
+                className="font-mono-bold text-[11px] tracking-[1.1px] text-muted uppercase"
+                style={{ marginLeft: 2 }}
+              >
+                Name
+              </Text>
+              <View
+                collapsable={false}
+                className={`border ${isWeb ? 'web-input-shell' : ''}`}
+                style={{
+                  ...inputHalo('name'),
+                  borderRadius: 12,
+                  paddingHorizontal: 16,
+                  minHeight: 52,
+                  justifyContent: 'center',
+                }}
+              >
+                <TextInput
+                  value={displayName}
+                  onChangeText={onChangeDisplayName}
+                  onFocus={() => handleFieldFocus('name')}
+                  onBlur={() => handleFieldBlur('name')}
+                  placeholder="Your name"
+                  placeholderTextColor="#757069"
+                  autoCapitalize="words"
+                  underlineColorAndroid="transparent"
+                  className="font-body text-body-md text-ink py-3.5"
+                  style={isWeb ? ({ outlineStyle: 'none' } as object) : undefined}
+                />
+              </View>
+            </Animated.View>
+          )}
+
+          {/* Email Field */}
+          <View style={{ rowGap: 10 }}>
+            <Text
+              className="font-mono-bold text-[11px] tracking-[1.1px] text-muted uppercase"
+              style={{ marginLeft: 2 }}
+            >
+              Email
             </Text>
             <View
               collapsable={false}
-              className={`border rounded-md px-gutter-md ${
-                isWeb ? 'web-input-shell' : ''
-              }`}
-              style={inputHalo('name')}
+              className={`border ${isWeb ? 'web-input-shell' : ''}`}
+              style={{
+                ...inputHalo('email'),
+                borderRadius: 12,
+                paddingHorizontal: 16,
+                minHeight: 52,
+                justifyContent: 'center',
+              }}
             >
               <TextInput
-                value={displayName}
-                onChangeText={onChangeDisplayName}
-                onFocus={() => handleFieldFocus('name')}
-                onBlur={() => handleFieldBlur('name')}
-                placeholder="Your name"
+                value={email}
+                onChangeText={onChangeEmail}
+                onFocus={() => handleFieldFocus('email')}
+                onBlur={() => handleFieldBlur('email')}
+                placeholder="you@example.com"
                 placeholderTextColor="#757069"
-                autoCapitalize="words"
-                className="font-body text-body-md text-ink py-3"
+                autoCapitalize="none"
+                keyboardType="email-address"
+                underlineColorAndroid="transparent"
+                className="font-body text-body-md text-ink py-3.5"
                 style={isWeb ? ({ outlineStyle: 'none' } as object) : undefined}
               />
             </View>
-          </Animated.View>
-        )}
-
-        {/* Email Field */}
-        <View className="gap-1.5">
-          <Text className="font-mono-bold text-[10px] tracking-[0.8px] text-muted uppercase">
-            Email
-          </Text>
-          <View
-            collapsable={false}
-            className={`border rounded-md px-gutter-md ${
-              isWeb ? 'web-input-shell' : ''
-            }`}
-            style={inputHalo('email')}
-          >
-            <TextInput
-              value={email}
-              onChangeText={onChangeEmail}
-              onFocus={() => handleFieldFocus('email')}
-              onBlur={() => handleFieldBlur('email')}
-              placeholder="you@example.com"
-              placeholderTextColor="#757069"
-              autoCapitalize="none"
-              keyboardType="email-address"
-              className="font-body text-body-md text-ink py-3"
-              style={isWeb ? ({ outlineStyle: 'none' } as object) : undefined}
-            />
           </View>
-        </View>
 
-        {/* Password Field */}
-        <View className="gap-1.5">
-          <Text className="font-mono-bold text-[10px] tracking-[0.8px] text-muted uppercase">
-            Password
-          </Text>
-          <View
-            collapsable={false}
-            className={`flex-row items-center border rounded-md px-gutter-md ${
-              isWeb ? 'web-input-shell' : ''
-            }`}
-            style={inputHalo('password')}
-          >
-            <TextInput
-              value={password}
-              onChangeText={onChangePassword}
-              onFocus={() => handleFieldFocus('password')}
-              onBlur={() => handleFieldBlur('password')}
-              placeholder={
-                authMode === 'register' ? 'At least 6 characters' : 'Enter password'
-              }
-              placeholderTextColor="#757069"
-              secureTextEntry={!showPassword}
-              onSubmitEditing={onSubmit}
-              className="flex-1 font-body text-body-md text-ink py-3"
-              style={isWeb ? ({ outlineStyle: 'none' } as object) : undefined}
-            />
-            <Pressable
-              onPress={onTogglePassword}
-              hitSlop={8}
-              className={`pl-2 py-2 ${isWeb ? 'web-btn' : ''}`}
+          {/* Password Field */}
+          <View style={{ rowGap: 10 }}>
+            <Text
+              className="font-mono-bold text-[11px] tracking-[1.1px] text-muted uppercase"
+              style={{ marginLeft: 2 }}
             >
-              {showPassword ? (
-                <EyeOff size={17} color="#67635C" />
-              ) : (
-                <Eye size={17} color="#67635C" />
-              )}
-            </Pressable>
+              Password
+            </Text>
+            <View
+              collapsable={false}
+              className={`flex-row items-center border ${
+                isWeb ? 'web-input-shell' : ''
+              }`}
+              style={{
+                ...inputHalo('password'),
+                borderRadius: 12,
+                paddingHorizontal: 16,
+                minHeight: 52,
+              }}
+            >
+              <TextInput
+                value={password}
+                onChangeText={onChangePassword}
+                onFocus={() => handleFieldFocus('password')}
+                onBlur={() => handleFieldBlur('password')}
+                placeholder={
+                  authMode === 'register'
+                    ? 'At least 6 characters'
+                    : 'Enter password'
+                }
+                placeholderTextColor="#757069"
+                secureTextEntry={!showPassword}
+                onSubmitEditing={onSubmit}
+                underlineColorAndroid="transparent"
+                className="flex-1 font-body text-body-md text-ink py-3.5"
+                style={isWeb ? ({ outlineStyle: 'none' } as object) : undefined}
+              />
+              <Pressable
+                onPress={onTogglePassword}
+                hitSlop={8}
+                className={`pl-2 py-2 ${isWeb ? 'web-btn' : ''}`}
+              >
+                {showPassword ? (
+                  <EyeOff size={18} color="#67635C" />
+                ) : (
+                  <Eye size={18} color="#67635C" />
+                )}
+              </Pressable>
+            </View>
           </View>
         </View>
 
         {error && (
-          <View className="bg-terracotta-soft border border-terracotta/30 rounded-md px-gutter-md py-2.5">
+          <View className="bg-terracotta-soft border border-terracotta/30 rounded-xl px-4 py-3">
             <Text className="font-body text-body-sm text-on-terracotta-soft">
               {error}
             </Text>
           </View>
         )}
 
-        {/* Shimmering Primary CTA */}
+        {/* Shimmering Primary CTA (bottom helper text removed) */}
         <EditorialPress
           onPress={onSubmit}
           disabled={!canSubmit}
-          className={`py-3.5 rounded-md flex-row items-center justify-center gap-2 ${
+          style={{ minHeight: 54, borderRadius: 12 }}
+          className={`flex-row items-center justify-center gap-2 ${
             canSubmit
               ? isWeb
                 ? 'bg-primary web-cta-shimmer web-magnetic'
@@ -1119,24 +1167,16 @@ export function AnimatedAuthCard({
               >
                 {authMode === 'register' ? 'Continue to Setup' : 'Sign In'}
               </Text>
-              <ArrowRight
-                size={16}
-                color={canSubmit ? '#FFFDF9' : '#757069'}
-                strokeWidth={2.2}
-              />
+              <View className={isWeb ? 'web-cta-arrow' : undefined}>
+                <ArrowRight
+                  size={17}
+                  color={canSubmit ? '#FFFDF9' : '#757069'}
+                  strokeWidth={2.2}
+                />
+              </View>
             </>
           )}
         </EditorialPress>
-
-        {/* Subtle reassurance footer */}
-        <View className="flex-row items-center justify-center gap-1.5 pt-1">
-          <Sparkles size={12} color="#B84E1E" />
-          <Text className="font-body text-[12px] text-muted text-center">
-            {authMode === 'login'
-              ? 'Returning readers skip onboarding & land on your desk'
-              : 'Quick 3-step setup right after account creation'}
-          </Text>
-        </View>
       </Animated.View>
     </View>
   );

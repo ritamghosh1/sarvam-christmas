@@ -1,11 +1,13 @@
-import { Star } from 'lucide-react-native';
-import React, { useEffect } from 'react';
+import { Pin, Star } from 'lucide-react-native';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   LayoutChangeEvent,
   Pressable,
   PressableProps,
   StyleProp,
   StyleSheet,
+  Text,
+  TextStyle,
   View,
   ViewStyle,
 } from 'react-native';
@@ -13,10 +15,12 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   Easing,
   ReduceMotion,
+  interpolateColor,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
   withDelay,
+  withRepeat,
   withSequence,
   withSpring,
   withTiming,
@@ -404,5 +408,299 @@ export function AnimatedStarRating({
         />
       ))}
     </View>
+  );
+}
+
+export interface FloatingAmbientOrbProps {
+  color: string;
+  size?: number;
+  top?: number;
+  bottom?: number;
+  left?: number;
+  right?: number;
+  opacity?: number;
+  duration?: number;
+}
+
+/**
+ * Soft drifting ambient orb for atmospheric depth on native mobile.
+ */
+export function FloatingAmbientOrb({
+  color,
+  size = 220,
+  top,
+  bottom,
+  left,
+  right,
+  opacity = 0.2,
+  duration = 4800,
+}: FloatingAmbientOrbProps) {
+  const reduced = useReducedMotion();
+  const tx = useSharedValue(0);
+  const ty = useSharedValue(0);
+  const sc = useSharedValue(1);
+
+  useEffect(() => {
+    if (reduced) return;
+    const ease = Easing.inOut(Easing.ease);
+    tx.set(
+      withRepeat(
+        withSequence(
+          withTiming(10, { duration, easing: ease }),
+          withTiming(-10, { duration, easing: ease })
+        ),
+        -1,
+        true
+      )
+    );
+    ty.set(
+      withRepeat(
+        withSequence(
+          withTiming(-12, { duration: Math.round(duration * 1.18), easing: ease }),
+          withTiming(12, { duration: Math.round(duration * 1.18), easing: ease })
+        ),
+        -1,
+        true
+      )
+    );
+    sc.set(
+      withRepeat(
+        withSequence(
+          withTiming(1.07, { duration: Math.round(duration * 0.92), easing: ease }),
+          withTiming(0.95, { duration: Math.round(duration * 0.92), easing: ease })
+        ),
+        -1,
+        true
+      )
+    );
+  }, [duration, reduced, sc, tx, ty]);
+
+  const animStyle = useAnimatedStyle(() => ({
+    transform: [
+      { translateX: tx.get() },
+      { translateY: ty.get() },
+      { scale: sc.get() },
+    ],
+  }));
+
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={[
+        animStyle,
+        {
+          position: 'absolute',
+          width: size,
+          height: size,
+          borderRadius: size / 2,
+          backgroundColor: color,
+          opacity,
+          top,
+          bottom,
+          left,
+          right,
+        },
+      ]}
+    />
+  );
+}
+
+export interface AnimatedCounterProps {
+  value: number;
+  duration?: number;
+  prefix?: string;
+  suffix?: string;
+  className?: string;
+  style?: StyleProp<TextStyle>;
+}
+
+/**
+ * Smooth eased integer count-up animation for scores, streaks, and reading stats.
+ */
+export function AnimatedCounter({
+  value,
+  duration = 480,
+  prefix = '',
+  suffix = '',
+  className,
+  style,
+}: AnimatedCounterProps) {
+  const reduced = useReducedMotion();
+  const [display, setDisplay] = useState(value);
+  const prevRef = useRef(0);
+
+  useEffect(() => {
+    if (reduced) {
+      setDisplay(value);
+      prevRef.current = value;
+      return;
+    }
+    const from = prevRef.current;
+    const to = value;
+    prevRef.current = to;
+    if (from === to) {
+      setDisplay(to);
+      return;
+    }
+    const start = Date.now();
+    let raf = 0;
+    const step = () => {
+      const p = Math.min(1, (Date.now() - start) / duration);
+      const eased = 1 - Math.pow(1 - p, 3);
+      setDisplay(Math.round(from + (to - from) * eased));
+      if (p < 1) {
+        raf = requestAnimationFrame(step);
+      }
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [duration, reduced, value]);
+
+  return (
+    <Text className={className} style={style}>
+      {prefix}
+      {display}
+      {suffix}
+    </Text>
+  );
+}
+
+export interface AnimatedSwitchProps {
+  value: boolean;
+  onValueChange: () => void;
+  accessibilityLabel?: string;
+}
+
+/**
+ * Spring-gliding toggle switch for Staging & Profile preferences.
+ */
+export function AnimatedSwitch({
+  value,
+  onValueChange,
+  accessibilityLabel,
+}: AnimatedSwitchProps) {
+  const reduced = useReducedMotion();
+  const progress = useSharedValue(value ? 1 : 0);
+
+  useEffect(() => {
+    progress.set(
+      reduced
+        ? value
+          ? 1
+          : 0
+        : withSpring(value ? 1 : 0, {
+            damping: 18,
+            stiffness: 260,
+            mass: 0.7,
+            reduceMotion: ReduceMotion.System,
+          })
+    );
+  }, [progress, reduced, value]);
+
+  const trackStyle = useAnimatedStyle(() => ({
+    backgroundColor: interpolateColor(
+      progress.get(),
+      [0, 1],
+      ['#DFD9D0', '#005552']
+    ),
+  }));
+
+  const thumbStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: progress.get() * 18 }],
+  }));
+
+  return (
+    <Pressable
+      onPress={onValueChange}
+      accessibilityRole="switch"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ checked: value }}
+      hitSlop={6}
+    >
+      <Animated.View
+        style={[
+          trackStyle,
+          {
+            width: 42,
+            height: 24,
+            borderRadius: 999,
+            padding: 3,
+            justifyContent: 'center',
+          },
+        ]}
+      >
+        <Animated.View
+          style={[
+            thumbStyle,
+            {
+              width: 18,
+              height: 18,
+              borderRadius: 9,
+              backgroundColor: '#FFFCF6',
+              shadowColor: '#172726',
+              shadowOpacity: 0.16,
+              shadowRadius: 3,
+              shadowOffset: { width: 0, height: 1 },
+            },
+          ]}
+        />
+      </Animated.View>
+    </Pressable>
+  );
+}
+
+export interface PinPopButtonProps {
+  pinned: boolean;
+  onPress: () => void;
+}
+
+/**
+ * Tactile rotating pin-pop button for Staging Area thought cards.
+ */
+export function PinPopButton({ pinned, onPress }: PinPopButtonProps) {
+  const reduced = useReducedMotion();
+  const pop = useSharedValue(1);
+  const tilt = useSharedValue(pinned ? -16 : 0);
+
+  useEffect(() => {
+    if (reduced) {
+      tilt.set(pinned ? -16 : 0);
+      return;
+    }
+    tilt.set(
+      withSpring(pinned ? -16 : 0, {
+        damping: 14,
+        stiffness: 240,
+        reduceMotion: ReduceMotion.System,
+      })
+    );
+    pop.set(
+      withSequence(
+        withTiming(0.84, { duration: 70, easing: EASE_OUT_EDITORIAL }),
+        withSpring(1.22, { duration: 180, dampingRatio: 0.58 }),
+        withSpring(1, { duration: 220, dampingRatio: 0.85 })
+      )
+    );
+  }, [pinned, pop, reduced, tilt]);
+
+  const animStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: pop.get() }, { rotateZ: `${tilt.get()}deg` }],
+  }));
+
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityLabel={pinned ? 'Unpin note' : 'Pin note verbatim'}
+      hitSlop={8}
+    >
+      <Animated.View style={animStyle}>
+        <Pin
+          size={18}
+          color={pinned ? '#B84E1E' : '#757069'}
+          fill={pinned ? '#B84E1E' : 'transparent'}
+          strokeWidth={1.9}
+        />
+      </Animated.View>
+    </Pressable>
   );
 }

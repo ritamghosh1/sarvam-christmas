@@ -22,6 +22,7 @@ import {
 } from 'react-native';
 import { AppShell } from '../components/AppShell';
 import {
+  AnimatedCounter,
   AnimatedProgressBar,
   EditorialPress,
   StaggeredEntrance,
@@ -230,7 +231,7 @@ export default function TrackerLeaderboardScreen() {
         </View>
 
         {tab === 'tracker' ? (
-          <View className="gap-gutter-lg">
+          <StaggeredEntrance key="tracker-tab" offsetY={10} className="gap-gutter-lg">
             {/* Hero Streak & Daily Goal Card */}
             <StaggeredEntrance delay={0}>
               <View
@@ -248,9 +249,10 @@ export default function TrackerLeaderboardScreen() {
                       Total Score · Tie-break: earliest activity
                     </Text>
                     <View className="flex-row items-baseline gap-2">
-                      <Text className="font-headline text-[42px] leading-[46px] text-on-inverse">
-                        {totalPoints}
-                      </Text>
+                      <AnimatedCounter
+                        value={totalPoints}
+                        className="font-headline text-[42px] leading-[46px] text-on-inverse"
+                      />
                       <Text className="font-mono-bold text-[13px] text-secondary uppercase">
                         pts
                       </Text>
@@ -261,9 +263,10 @@ export default function TrackerLeaderboardScreen() {
                     <View className="bg-on-inverse/10 border border-on-inverse/15 rounded-lg px-3.5 py-2.5 items-center min-w-[78px]">
                       <View className="flex-row items-center gap-1">
                         <Flame size={15} color="#DEAD55" />
-                        <Text className="font-headline text-headline-sm text-on-inverse">
-                          {currentStreak}
-                        </Text>
+                        <AnimatedCounter
+                          value={currentStreak}
+                          className="font-headline text-headline-sm text-on-inverse"
+                        />
                       </View>
                       <Text className="font-mono text-[9px] text-primary-soft uppercase">
                         Streak
@@ -387,7 +390,11 @@ export default function TrackerLeaderboardScreen() {
                         </Text>
                       </View>
                       <Text className="font-headline text-headline-md text-ink">
-                        {stat.val} <Text className="font-mono text-[11px] text-muted">pts</Text>
+                        <AnimatedCounter
+                          value={stat.val}
+                          className="font-headline text-headline-md text-ink"
+                        />{' '}
+                        <Text className="font-mono text-[11px] text-muted">pts</Text>
                       </Text>
                     </View>
                   );
@@ -480,9 +487,9 @@ export default function TrackerLeaderboardScreen() {
                 </View>
               </View>
             </StaggeredEntrance>
-          </View>
+          </StaggeredEntrance>
         ) : (
-          <View className="gap-gutter-lg">
+          <StaggeredEntrance key="leaderboard-tab" offsetY={10} className="gap-gutter-lg">
             {/* Top 3 Editorial Podium */}
             {topThree.length > 0 && (
               <StaggeredEntrance delay={0}>
@@ -623,7 +630,7 @@ export default function TrackerLeaderboardScreen() {
                 ← Back to Reading Desk
               </Text>
             </Pressable>
-          </View>
+          </StaggeredEntrance>
         )}
       </ScrollView>
     </AppShell>

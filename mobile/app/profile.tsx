@@ -16,6 +16,12 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BackButton, HomeButton } from '../components/BackButton';
 import { LanguagePickerModal } from '../components/LanguagePicker';
+import {
+  AnimatedCounter,
+  AnimatedSwitch,
+  EditorialPress,
+  StaggeredEntrance,
+} from '../components/Motion';
 import { useTheiaStore } from '../lib/store';
 import {
   BULBUL_VOICES,
@@ -178,7 +184,8 @@ export default function ProfileScreen() {
           </View>
 
         {/* Avatar + Live Reading Stats */}
-        <View className="bg-surface border border-line rounded-lg p-gutter-lg items-center gap-gutter-md">
+        <StaggeredEntrance delay={0} offsetY={12}>
+        <View className="web-spotlight web-card-hover bg-surface border border-line rounded-lg p-gutter-lg items-center gap-gutter-md">
           <View className="w-20 h-20 rounded-full bg-primary-soft border border-line items-center justify-center overflow-hidden">
             {avatarUrl.trim() ? (
               <Image
@@ -214,33 +221,38 @@ export default function ProfileScreen() {
 
           <View className="flex-row w-full border-t border-line pt-gutter-md justify-around">
             <View className="items-center">
-              <Text className="font-headline text-headline-md text-ink">
-                {booksRead}
-              </Text>
+              <AnimatedCounter
+                value={booksRead}
+                className="font-headline text-headline-md text-ink"
+              />
               <Text className="font-mono-bold text-[10px] text-muted">
                 READ
               </Text>
             </View>
             <View className="items-center">
-              <Text className="font-headline text-headline-md text-ink">
-                {booksReading}
-              </Text>
+              <AnimatedCounter
+                value={booksReading}
+                className="font-headline text-headline-md text-ink"
+              />
               <Text className="font-mono-bold text-[10px] text-muted">
                 READING
               </Text>
             </View>
             <View className="items-center">
-              <Text className="font-headline text-headline-md text-ink">
-                {notesCount}
-              </Text>
+              <AnimatedCounter
+                value={notesCount}
+                className="font-headline text-headline-md text-ink"
+              />
               <Text className="font-mono-bold text-[10px] text-muted">
                 THOUGHTS
               </Text>
             </View>
           </View>
         </View>
+        </StaggeredEntrance>
 
         {/* Identity Fields */}
+        <StaggeredEntrance delay={60} offsetY={12}>
         <View
           className="bg-surface border border-line rounded-lg p-gutter-lg gap-gutter-md"
           onLayout={(e) => {
@@ -343,8 +355,10 @@ export default function ProfileScreen() {
             />
           </View>
         </View>
+        </StaggeredEntrance>
 
         {/* Language & Voice Preferences */}
+        <StaggeredEntrance delay={120} offsetY={12}>
         <View className="bg-surface border border-line rounded-lg p-gutter-lg gap-gutter-md">
           <View className="flex-row items-center gap-gutter-xs">
             <Mic size={16} color="#B84E1E" strokeWidth={2} />
@@ -420,10 +434,7 @@ export default function ProfileScreen() {
             </View>
           </View>
 
-          <Pressable
-            onPress={() => setAutoSpeak((v) => !v)}
-            className="flex-row items-center justify-between gap-gutter-sm pt-gutter-sm border-t border-line"
-          >
+          <View className="flex-row items-center justify-between gap-gutter-sm pt-gutter-sm border-t border-line">
             <View className="flex-row items-center gap-gutter-sm flex-1 min-w-0">
               <Volume2 size={18} color="#005552" strokeWidth={1.9} />
               <View className="flex-1 min-w-0">
@@ -435,15 +446,14 @@ export default function ProfileScreen() {
                 </Text>
               </View>
             </View>
-            <View
-              className={`w-9 h-5 rounded-full p-0.5 justify-center shrink-0 ${
-                autoSpeak ? 'bg-primary items-end' : 'bg-line items-start'
-              }`}
-            >
-              <View className="w-4 h-4 rounded-full bg-surface" />
-            </View>
-          </Pressable>
+            <AnimatedSwitch
+              value={autoSpeak}
+              onValueChange={() => setAutoSpeak((v) => !v)}
+              accessibilityLabel="Speak replies automatically"
+            />
+          </View>
         </View>
+        </StaggeredEntrance>
 
         {error && (
           <View className="bg-terracotta-soft border border-terracotta/30 rounded-md p-gutter-md">
@@ -453,11 +463,11 @@ export default function ProfileScreen() {
           </View>
         )}
 
-        <Pressable
+        <EditorialPress
           onPress={handleSave}
           disabled={saving}
           className={`py-gutter-md rounded-md items-center ${
-            saving ? 'bg-line' : 'bg-primary'
+            saving ? 'bg-line' : 'bg-primary web-magnetic web-cta-shimmer'
           }`}
         >
           {saving ? (
@@ -467,7 +477,7 @@ export default function ProfileScreen() {
               Save Profile &amp; Voice
             </Text>
           )}
-        </Pressable>
+        </EditorialPress>
 
         <Pressable
           onPress={async () => {

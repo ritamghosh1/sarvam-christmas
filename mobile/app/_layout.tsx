@@ -66,7 +66,10 @@ export default function RootLayout() {
       }}
     >
       <Stack.Screen name="index" />
-      <Stack.Screen name="onboarding" options={{ animation: 'fade' }} />
+      <Stack.Screen
+        name="onboarding"
+        options={{ animation: 'fade', gestureEnabled: false }}
+      />
       <Stack.Screen
         name="select-book"
         options={{ presentation: 'modal', animation: 'slide_from_bottom' }}

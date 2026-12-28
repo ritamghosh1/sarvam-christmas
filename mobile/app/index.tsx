@@ -39,6 +39,7 @@ import { BookCover } from '../components/BookCover';
 import { MicToSpecsOverlay } from '../components/MicToSpecsMorph';
 import {
   EditorialPress,
+  FloatingAmbientOrb,
   StaggeredEntrance,
   SwipeableBookCard,
 } from '../components/Motion';
@@ -432,29 +433,30 @@ export default function AgentHomeScreen() {
       ) : (
         <View className="gap-gutter-sm">
           {visibleNotes.map((note, idx) => (
-            <EditorialPress
-              key={note.id}
-              onPress={() => router.push(`/stage/${heroBook.id}`)}
-              className="web-spotlight web-card-hover bg-surface border border-line rounded-lg p-gutter-md gap-1.5"
-            >
-              <View className="flex-row items-center justify-between gap-2">
-                <View className="flex-1 min-w-0 flex-row items-center gap-gutter-sm flex-wrap">
-                  <Text className="font-title-italic text-label-lg text-primary">
-                    {String(idx + 1).padStart(2, '0')}
+            <StaggeredEntrance key={note.id} delay={idx * 45} offsetY={10}>
+              <EditorialPress
+                onPress={() => router.push(`/stage/${heroBook.id}`)}
+                className="web-spotlight web-card-hover bg-surface border border-line rounded-lg p-gutter-md gap-1.5"
+              >
+                <View className="flex-row items-center justify-between gap-2">
+                  <View className="flex-1 min-w-0 flex-row items-center gap-gutter-sm flex-wrap">
+                    <Text className="font-title-italic text-label-lg text-primary">
+                      {String(idx + 1).padStart(2, '0')}
+                    </Text>
+                    <MonoBadge label={`CH. ${note.chapter}`} />
+                    {note.tags[0] && (
+                      <MonoBadge label={note.tags[0]} tone="surface" />
+                    )}
+                  </View>
+                  <Text className="font-mono text-[10px] text-muted shrink-0">
+                    {note.timestampLabel}
                   </Text>
-                  <MonoBadge label={`CH. ${note.chapter}`} />
-                  {note.tags[0] && (
-                    <MonoBadge label={note.tags[0]} tone="surface" />
-                  )}
                 </View>
-                <Text className="font-mono text-[10px] text-muted shrink-0">
-                  {note.timestampLabel}
+                <Text className="font-body text-body-sm text-ink" numberOfLines={3}>
+                  {note.cleanedNote}
                 </Text>
-              </View>
-              <Text className="font-body text-body-sm text-ink" numberOfLines={3}>
-                {note.cleanedNote}
-              </Text>
-            </EditorialPress>
+              </EditorialPress>
+            </StaggeredEntrance>
           ))}
 
           {remainingNotesCount > 0 ? (
@@ -499,6 +501,16 @@ export default function AgentHomeScreen() {
         setNewBookOpen(true);
       }}
     >
+      {!isDesktopWeb && (
+        <FloatingAmbientOrb
+          color="#DEAD55"
+          size={210}
+          top={-75}
+          right={-75}
+          opacity={0.14}
+          duration={5600}
+        />
+      )}
       <ScrollView
         className="flex-1"
         contentContainerClassName={

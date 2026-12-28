@@ -16,6 +16,12 @@ import Animated, { useAnimatedStyle, withTiming } from 'react-native-reanimated'
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BackButton, HomeButton } from '../../components/BackButton';
 import { MonoBadge } from '../../components/Badges';
+import {
+  AnimatedSwitch,
+  EditorialPress,
+  PinPopButton,
+  StaggeredEntrance,
+} from '../../components/Motion';
 import { ProfileButton } from '../../components/ProfileButton';
 import { useTheiaStore } from '../../lib/store';
 import { BookMemoryNote } from '../../lib/types';
@@ -55,7 +61,7 @@ function ThoughtCard({
   return (
     <Animated.View
       style={animatedOpacity}
-      className={`border border-line rounded-lg p-gutter-lg gap-gutter-md ${
+      className={`web-spotlight web-card-hover border border-line rounded-lg p-gutter-lg gap-gutter-md ${
         note.includeInReview ? 'bg-surface' : 'bg-surface-2'
       }`}
     >
@@ -82,29 +88,15 @@ function ThoughtCard({
         </View>
 
         <View className="flex-row items-center gap-gutter-sm shrink-0">
-          <Pressable
-            onPress={onTogglePin}
-            accessibilityLabel={note.pinned ? 'Unpin note' : 'Pin note verbatim'}
-            hitSlop={8}
-          >
-            <Pin
-              size={18}
-              color={note.pinned ? '#B84E1E' : '#757069'}
-              fill={note.pinned ? '#B84E1E' : 'transparent'}
-              strokeWidth={1.9}
-            />
-          </Pressable>
+          <PinPopButton pinned={note.pinned} onPress={onTogglePin} />
 
-          <Pressable
-            onPress={onToggleInclude}
-            accessibilityRole="switch"
-            accessibilityState={{ checked: note.includeInReview }}
-            className={`w-9 h-5 rounded-full p-0.5 justify-center ${
-              note.includeInReview ? 'bg-primary items-end' : 'bg-line items-start'
-            }`}
-          >
-            <View className="w-4 h-4 rounded-full bg-surface" />
-          </Pressable>
+          <AnimatedSwitch
+            value={note.includeInReview}
+            onValueChange={onToggleInclude}
+            accessibilityLabel={
+              note.includeInReview ? 'Exclude note from review' : 'Include note in review'
+            }
+          />
         </View>
       </View>
 
@@ -343,47 +335,52 @@ export default function StagingAreaScreen() {
               />
             }
           >
-            {groupedNotes.map(([groupLabel, groupItems]) => (
-              <View
+            {groupedNotes.map(([groupLabel, groupItems], groupIdx) => (
+              <StaggeredEntrance
                 key={groupLabel}
-                className="gap-gutter-md"
-                onLayout={(e) => {
-                  groupOffsetsRef.current[groupLabel] = e.nativeEvent.layout.y;
-                }}
+                delay={groupIdx * 55}
+                offsetY={12}
               >
-                <View className="flex-row items-center gap-gutter-sm">
-                  <Text className="font-mono-bold text-[11px] tracking-[0.5px] text-ink-2">
-                    {groupLabel} · {groupItems.length} NOTES
-                  </Text>
-                  <View className="flex-1 h-px bg-line" />
-                </View>
-
-                {groupItems.map((note) => (
-                  <View
-                    key={note.id}
-                    onLayout={(e) => {
-                      cardOffsetsRef.current[note.id] = {
-                        group: groupLabel,
-                        y: e.nativeEvent.layout.y,
-                      };
-                    }}
-                  >
-                    <ThoughtCard
-                      note={note}
-                      onToggleInclude={() => void toggleNoteInclude(note.id)}
-                      onTogglePin={() => void toggleNotePin(note.id)}
-                      onDropQa={() => void dropNoteQa(note.id)}
-                      onUpdateText={(txt) => void updateNoteText(note.id, txt)}
-                      onInputFocus={() => scrollToCard(note.id)}
-                      onInputBlur={() => {
-                        if (focusedCardIdRef.current === note.id) {
-                          focusedCardIdRef.current = null;
-                        }
-                      }}
-                    />
+                <View
+                  className="gap-gutter-md"
+                  onLayout={(e) => {
+                    groupOffsetsRef.current[groupLabel] = e.nativeEvent.layout.y;
+                  }}
+                >
+                  <View className="flex-row items-center gap-gutter-sm">
+                    <Text className="font-mono-bold text-[11px] tracking-[0.5px] text-ink-2">
+                      {groupLabel} · {groupItems.length} NOTES
+                    </Text>
+                    <View className="flex-1 h-px bg-line" />
                   </View>
-                ))}
-              </View>
+
+                  {groupItems.map((note) => (
+                    <View
+                      key={note.id}
+                      onLayout={(e) => {
+                        cardOffsetsRef.current[note.id] = {
+                          group: groupLabel,
+                          y: e.nativeEvent.layout.y,
+                        };
+                      }}
+                    >
+                      <ThoughtCard
+                        note={note}
+                        onToggleInclude={() => void toggleNoteInclude(note.id)}
+                        onTogglePin={() => void toggleNotePin(note.id)}
+                        onDropQa={() => void dropNoteQa(note.id)}
+                        onUpdateText={(txt) => void updateNoteText(note.id, txt)}
+                        onInputFocus={() => scrollToCard(note.id)}
+                        onInputBlur={() => {
+                          if (focusedCardIdRef.current === note.id) {
+                            focusedCardIdRef.current = null;
+                          }
+                        }}
+                      />
+                    </View>
+                  ))}
+                </View>
+              </StaggeredEntrance>
             ))}
 
             {groupedNotes.length === 0 && (
@@ -407,17 +404,19 @@ export default function StagingAreaScreen() {
               {includedCount} notes selected · {pinnedCount} pinned
             </Text>
 
-            <Pressable
+            <EditorialPress
               onPress={() => book && router.push(`/draft/${book.id}`)}
               disabled={!book || includedCount === 0}
               className={`px-gutter-lg py-2.5 rounded-md shrink-0 ${
-                !book || includedCount === 0 ? 'bg-line' : 'bg-terracotta'
+                !book || includedCount === 0
+                  ? 'bg-line'
+                  : 'bg-terracotta web-magnetic'
               }`}
             >
               <Text className="font-label text-label-lg text-on-terracotta">
                 Generate Draft →
               </Text>
-            </Pressable>
+            </EditorialPress>
           </View>
         </View>
       </KeyboardAvoidingView>

@@ -1,9 +1,11 @@
-import { Star } from 'lucide-react-native';
-import React from 'react';
+import { Pin, Star } from 'lucide-react-native';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Pressable,
   PressableProps,
   StyleProp,
+  Text,
+  TextStyle,
   View,
   ViewStyle,
 } from 'react-native';
@@ -166,5 +168,181 @@ export function AnimatedStarRating({
         );
       })}
     </View>
+  );
+}
+
+export interface FloatingAmbientOrbProps {
+  color: string;
+  size?: number;
+  top?: number;
+  bottom?: number;
+  left?: number;
+  right?: number;
+  opacity?: number;
+  duration?: number;
+}
+
+export function FloatingAmbientOrb({
+  color,
+  size = 260,
+  top,
+  bottom,
+  left,
+  right,
+  opacity = 0.22,
+  duration = 15000,
+}: FloatingAmbientOrbProps) {
+  return (
+    <View
+      pointerEvents="none"
+      className="web-orb-a"
+      style={
+        {
+          position: 'absolute',
+          width: size,
+          height: size,
+          borderRadius: 999,
+          backgroundColor: color,
+          opacity,
+          top,
+          bottom,
+          left,
+          right,
+          filter: 'blur(72px)',
+          animationDuration: `${duration}ms`,
+        } as object
+      }
+    />
+  );
+}
+
+export interface AnimatedCounterProps {
+  value: number;
+  duration?: number;
+  prefix?: string;
+  suffix?: string;
+  className?: string;
+  style?: StyleProp<TextStyle>;
+}
+
+export function AnimatedCounter({
+  value,
+  duration = 480,
+  prefix = '',
+  suffix = '',
+  className,
+  style,
+}: AnimatedCounterProps) {
+  const [display, setDisplay] = useState(value);
+  const prevRef = useRef(0);
+
+  useEffect(() => {
+    const from = prevRef.current;
+    const to = value;
+    prevRef.current = to;
+    if (from === to) {
+      setDisplay(to);
+      return;
+    }
+    const start = Date.now();
+    let raf = 0;
+    const step = () => {
+      const p = Math.min(1, (Date.now() - start) / duration);
+      const eased = 1 - Math.pow(1 - p, 3);
+      setDisplay(Math.round(from + (to - from) * eased));
+      if (p < 1) {
+        raf = requestAnimationFrame(step);
+      }
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [duration, value]);
+
+  return (
+    <Text className={className} style={style}>
+      {prefix}
+      {display}
+      {suffix}
+    </Text>
+  );
+}
+
+export interface AnimatedSwitchProps {
+  value: boolean;
+  onValueChange: () => void;
+  accessibilityLabel?: string;
+}
+
+export function AnimatedSwitch({
+  value,
+  onValueChange,
+  accessibilityLabel,
+}: AnimatedSwitchProps) {
+  return (
+    <Pressable
+      onPress={onValueChange}
+      accessibilityRole="switch"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ checked: value }}
+      className="web-btn"
+      hitSlop={6}
+    >
+      <View
+        style={
+          {
+            width: 42,
+            height: 24,
+            borderRadius: 999,
+            padding: 3,
+            backgroundColor: value ? '#005552' : '#DFD9D0',
+            justifyContent: 'center',
+            transition: 'background-color 180ms ease',
+          } as object
+        }
+      >
+        <View
+          style={
+            {
+              width: 18,
+              height: 18,
+              borderRadius: 9,
+              backgroundColor: '#FFFCF6',
+              transform: [{ translateX: value ? 18 : 0 }],
+              boxShadow: '0 1px 4px rgba(23, 39, 38, 0.20)',
+              transition: 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)',
+            } as object
+          }
+        />
+      </View>
+    </Pressable>
+  );
+}
+
+export interface PinPopButtonProps {
+  pinned: boolean;
+  onPress: () => void;
+}
+
+export function PinPopButton({ pinned, onPress }: PinPopButtonProps) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityLabel={pinned ? 'Unpin note' : 'Pin note verbatim'}
+      hitSlop={8}
+      className="web-btn"
+      style={
+        {
+          transform: [{ rotate: pinned ? '-16deg' : '0deg' }, { scale: pinned ? 1.1 : 1 }],
+          transition: 'transform 200ms cubic-bezier(0.22, 1, 0.36, 1)',
+        } as object
+      }
+    >
+      <Pin
+        size={18}
+        color={pinned ? '#B84E1E' : '#757069'}
+        fill={pinned ? '#B84E1E' : 'transparent'}
+        strokeWidth={1.9}
+      />
+    </Pressable>
   );
 }
