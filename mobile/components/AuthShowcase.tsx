@@ -79,6 +79,65 @@ const WAVE_BARS = [
   { h: 8, delay: 420 },
 ];
 
+function WaveBar({
+  height,
+  delay,
+  duration,
+  color,
+  scale,
+}: {
+  height: number;
+  delay: number;
+  duration: number;
+  color: string;
+  scale: number;
+}) {
+  const reduced = useReducedMotion();
+  const sy = useSharedValue(0.35);
+
+  useEffect(() => {
+    if (reduced) return;
+    sy.set(
+      withDelay(
+        delay,
+        withRepeat(
+          withSequence(
+            withTiming(1, {
+              duration: duration / 2,
+              easing: Easing.inOut(Easing.ease),
+            }),
+            withTiming(0.28, {
+              duration: duration / 2,
+              easing: Easing.inOut(Easing.ease),
+            })
+          ),
+          -1,
+          true
+        )
+      )
+    );
+  }, [delay, duration, reduced, sy]);
+
+  const animStyle = useAnimatedStyle(() => ({
+    transform: [{ scaleY: sy.get() }],
+    opacity: 0.65 + sy.get() * 0.35,
+  }));
+
+  return (
+    <Animated.View
+      style={[
+        animStyle,
+        {
+          width: 2.5 * scale,
+          height: height * scale,
+          borderRadius: 999,
+          backgroundColor: color,
+        },
+      ]}
+    />
+  );
+}
+
 function MiniWaveform({
   color = '#C24B27',
   scale = 1,
@@ -89,23 +148,13 @@ function MiniWaveform({
   return (
     <View className="flex-row items-center gap-[3px]" style={{ height: 22 * scale }}>
       {WAVE_BARS.map((bar, i) => (
-        <View
+        <WaveBar
           key={i}
-          className={isWeb ? 'web-wave-bar' : undefined}
-          style={[
-            {
-              width: 2.5 * scale,
-              height: bar.h * scale,
-              borderRadius: 999,
-              backgroundColor: color,
-            },
-            isWeb
-              ? ({
-                  animationDelay: `${bar.delay}ms`,
-                  animationDuration: `${1050 + (i % 3) * 180}ms`,
-                } as object)
-              : undefined,
-          ]}
+          height={bar.h}
+          delay={bar.delay}
+          duration={950 + (i % 3) * 190}
+          color={color}
+          scale={scale}
         />
       ))}
     </View>
@@ -247,10 +296,10 @@ export function AuthEditorialShowcase() {
           position: 'absolute',
           top: -110,
           right: -90,
-          width: 420,
-          height: 420,
+          width: 440,
+          height: 440,
           borderRadius: 999,
-          backgroundColor: 'rgba(212, 161, 72, 0.22)',
+          backgroundColor: 'rgba(212, 161, 72, 0.28)',
           ...(isWeb ? ({ filter: 'blur(72px)' } as object) : {}),
         }}
       />
@@ -261,10 +310,10 @@ export function AuthEditorialShowcase() {
           position: 'absolute',
           bottom: -140,
           left: -100,
-          width: 460,
-          height: 460,
+          width: 480,
+          height: 480,
           borderRadius: 999,
-          backgroundColor: 'rgba(194, 75, 39, 0.20)',
+          backgroundColor: 'rgba(194, 75, 39, 0.24)',
           ...(isWeb ? ({ filter: 'blur(84px)' } as object) : {}),
         }}
       />
@@ -280,7 +329,7 @@ export function AuthEditorialShowcase() {
               right: '11%',
               fontSize: 96,
               color: '#F6EFE2',
-              opacity: 0.08,
+              opacity: 0.14,
             }}
           >
             অ
@@ -293,7 +342,7 @@ export function AuthEditorialShowcase() {
               right: '6%',
               fontSize: 82,
               color: '#D4A148',
-              opacity: 0.09,
+              opacity: 0.16,
             }}
           >
             अ
@@ -306,7 +355,7 @@ export function AuthEditorialShowcase() {
               right: '16%',
               fontSize: 74,
               color: '#F6EFE2',
-              opacity: 0.07,
+              opacity: 0.12,
             }}
           >
             த
@@ -319,7 +368,7 @@ export function AuthEditorialShowcase() {
               left: '5%',
               fontSize: 88,
               color: '#C24B27',
-              opacity: 0.09,
+              opacity: 0.16,
             }}
           >
             Aa
@@ -332,7 +381,7 @@ export function AuthEditorialShowcase() {
               left: '74%',
               fontSize: 64,
               color: '#F6EFE2',
-              opacity: 0.06,
+              opacity: 0.12,
             }}
           >
             ಕ

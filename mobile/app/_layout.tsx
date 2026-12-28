@@ -1,4 +1,5 @@
 import '../global.css';
+import '../../web/styles.css';
 
 import {
   DMSans_400Regular,
