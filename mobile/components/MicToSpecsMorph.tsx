@@ -269,8 +269,8 @@ export function MicToSpecsOverlay({ visible, onComplete }: MicToSpecsOverlayProp
             {/* Mic Capsule */}
             <AnimatedRect
               animatedProps={micCapsuleProps}
-              fill="#FFFCF6"
-              stroke="#FFFCF6"
+              fill="#FFFDF9"
+              stroke="#FFFDF9"
               strokeWidth={1.5}
             />
 
@@ -278,7 +278,7 @@ export function MicToSpecsOverlay({ visible, onComplete }: MicToSpecsOverlayProp
             <AnimatedPath
               animatedProps={micCradleProps}
               d="M28 18 A12 11 0 0 0 52 18"
-              stroke="#FFFCF6"
+              stroke="#FFFDF9"
               strokeWidth={2.5}
               strokeLinecap="round"
               strokeDasharray="36"
@@ -289,7 +289,7 @@ export function MicToSpecsOverlay({ visible, onComplete }: MicToSpecsOverlayProp
               animatedProps={micStemProps}
               x1={40}
               x2={40}
-              stroke="#FFFCF6"
+              stroke="#FFFDF9"
               strokeWidth={2.5}
               strokeLinecap="round"
             />
@@ -297,7 +297,7 @@ export function MicToSpecsOverlay({ visible, onComplete }: MicToSpecsOverlayProp
               animatedProps={micFootProps}
               y1={37}
               y2={37}
-              stroke="#FFFCF6"
+              stroke="#FFFDF9"
               strokeWidth={2.5}
               strokeLinecap="round"
             />
@@ -305,22 +305,22 @@ export function MicToSpecsOverlay({ visible, onComplete }: MicToSpecsOverlayProp
             {/* Reading Specs — Left & Right Round Lenses */}
             <AnimatedCircle
               animatedProps={leftLensProps}
-              stroke="#FFFCF6"
+              stroke="#FFFDF9"
               strokeWidth={2.5}
-              fill="#FFFCF6"
+              fill="#FFFDF9"
             />
             <AnimatedCircle
               animatedProps={rightLensProps}
-              stroke="#FFFCF6"
+              stroke="#FFFDF9"
               strokeWidth={2.5}
-              fill="#FFFCF6"
+              fill="#FFFDF9"
             />
 
             {/* Curved Nose Bridge */}
             <AnimatedPath
               animatedProps={bridgeProps}
               d="M36 23.5 Q40 19 44 23.5"
-              stroke="#FFFCF6"
+              stroke="#FFFDF9"
               strokeWidth={2.5}
               strokeLinecap="round"
               strokeDasharray="14"
@@ -330,7 +330,7 @@ export function MicToSpecsOverlay({ visible, onComplete }: MicToSpecsOverlayProp
             <AnimatedPath
               animatedProps={leftArmProps}
               d="M13 22.5 L6 19.5"
-              stroke="#FFFCF6"
+              stroke="#FFFDF9"
               strokeWidth={2.5}
               strokeLinecap="round"
               strokeDasharray="12"
@@ -338,7 +338,7 @@ export function MicToSpecsOverlay({ visible, onComplete }: MicToSpecsOverlayProp
             <AnimatedPath
               animatedProps={rightArmProps}
               d="M67 22.5 L74 19.5"
-              stroke="#FFFCF6"
+              stroke="#FFFDF9"
               strokeWidth={2.5}
               strokeLinecap="round"
               strokeDasharray="12"

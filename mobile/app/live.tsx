@@ -10,6 +10,7 @@ import {
 } from 'lucide-react-native';
 import React, { ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Platform,
   Pressable,
   ScrollView,
   Text,
@@ -165,7 +166,7 @@ function LiveVoiceOrb({
           },
         ]}
       >
-        <AudioWaveform size={38} color="#FFFCF6" strokeWidth={2} />
+        <AudioWaveform size={38} color="#FFFDF9" strokeWidth={2} />
       </Animated.View>
     </View>
   );
@@ -303,7 +304,10 @@ export default function LiveVoiceScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top', 'bottom']}>
-      <View className="flex-1 justify-between px-gutter-lg pt-gutter-sm pb-gutter-md gap-gutter-sm">
+      <View
+        className="flex-1 justify-between px-gutter-lg pt-gutter-sm pb-gutter-md gap-gutter-sm w-full self-center"
+        style={Platform.OS === 'web' ? { maxWidth: 680 } : undefined}
+      >
         {/* Top Bar */}
         <View className="flex-row items-center justify-between gap-gutter-xs">
           <BackButton size={38} label="Back to Home" />
@@ -373,8 +377,8 @@ export default function LiveVoiceScreen() {
             </Text>
             <Text className="font-body text-body-sm text-ink-2 text-center">
               {supported
-                ? copy.subtitle
-                : 'Expo Go and web do not bundle real-time live audio. Use the classic mic now, or open the Android app for live voice calls.'}
+                ? `${copy.subtitle}${Platform.OS === 'web' ? ' · Web Audio 16 kHz PCM' : ''}`
+                : 'Live voice requires microphone access in a supported browser or the Android Dev Build APK.'}
             </Text>
           </View>
           {supported && errorMsg ? (
@@ -505,7 +509,7 @@ export default function LiveVoiceScreen() {
               onPress={() => void startSession()}
               className="flex-row items-center gap-2 px-gutter-xl py-3.5 rounded-full bg-primary active:opacity-90"
             >
-              <RotateCcw size={18} color="#FFFCF6" />
+              <RotateCcw size={18} color="#FFFDF9" />
               <Text className="font-label text-label-lg text-on-primary">
                 Start Live Chat
               </Text>

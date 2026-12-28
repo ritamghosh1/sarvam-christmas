@@ -13,7 +13,26 @@ export interface RecommendedBook {
   genres: string[];
   matchTag: string;
   reason: string;
+  brief?: string;
+  coverUrl?: string | null;
   coverPalette: CoverPalette;
+}
+
+const FALLBACK_PALETTES: CoverPalette[] = [
+  { bg: '#183834', accent: '#D4A148', text: '#FFFDF8', band: '#DCE8E4' },
+  { bg: '#8C381D', accent: '#D4A148', text: '#FFFDF8', band: '#F6EFE2' },
+  { bg: '#2C4A46', accent: '#D4A148', text: '#FFFDF8', band: '#EAE1D1' },
+  { bg: '#5B3B52', accent: '#D4A148', text: '#FFFDF8', band: '#F8E8E1' },
+  { bg: '#3E2B22', accent: '#D4A148', text: '#FFFDF8', band: '#C24B27' },
+  { bg: '#1E3F4B', accent: '#DCE8E4', text: '#FFFDF8', band: '#D4A148' },
+];
+
+export function paletteForTitle(title: string): CoverPalette {
+  let hash = 0;
+  for (let i = 0; i < title.length; i++) {
+    hash = (hash * 31 + title.charCodeAt(i)) >>> 0;
+  }
+  return FALLBACK_PALETTES[hash % FALLBACK_PALETTES.length];
 }
 
 export const GENRE_OPTIONS: GenreOption[] = [
@@ -45,7 +64,7 @@ const RECOMMENDATION_CATALOG: RecommendedBook[] = [
     genres: ['fantasy', 'mystery', 'literary', 'magical-realism'],
     matchTag: 'Atmospheric',
     reason: 'Quiet wonder inside an endless labyrinth of tides and statues.',
-    coverPalette: { bg: '#0E4D4A', accent: '#DEAD55', text: '#FFFCF6', band: '#D7F0ED' },
+    coverPalette: { bg: '#0E4D4A', accent: '#D4A148', text: '#FFFDF8', band: '#DCE8E4' },
   },
   {
     id: 'rec-dune',
@@ -54,7 +73,7 @@ const RECOMMENDATION_CATALOG: RecommendedBook[] = [
     genres: ['sci-fi', 'fantasy', 'philosophy'],
     matchTag: 'Epic World',
     reason: 'Ecology, empire, and prophecy carved across desert sands.',
-    coverPalette: { bg: '#7A2F0D', accent: '#DEAD55', text: '#FFFDF9', band: '#DEAD55' },
+    coverPalette: { bg: '#7E2D14', accent: '#D4A148', text: '#FFFDF8', band: '#D4A148' },
   },
   {
     id: 'rec-gora',
@@ -63,7 +82,7 @@ const RECOMMENDATION_CATALOG: RecommendedBook[] = [
     genres: ['indian-classics', 'literary', 'historical', 'philosophy'],
     matchTag: 'Classic',
     reason: 'A sweeping portrait of identity, belief, and colonial Calcutta.',
-    coverPalette: { bg: '#3E2B22', accent: '#DEAD55', text: '#FFFCF6', band: '#B84E1E' },
+    coverPalette: { bg: '#3E2B22', accent: '#D4A148', text: '#FFFDF8', band: '#C24B27' },
   },
   {
     id: 'rec-god-of-small-things',
@@ -72,7 +91,7 @@ const RECOMMENDATION_CATALOG: RecommendedBook[] = [
     genres: ['indian-classics', 'literary', 'magical-realism'],
     matchTag: 'Lyrical',
     reason: 'Intimate memory and lush Kerala imagery woven in sharp prose.',
-    coverPalette: { bg: '#004340', accent: '#9C698B', text: '#FFFCF6', band: '#D7F0ED' },
+    coverPalette: { bg: '#122B28', accent: '#9C698B', text: '#FFFDF8', band: '#DCE8E4' },
   },
   {
     id: 'rec-remains-of-the-day',
@@ -81,7 +100,7 @@ const RECOMMENDATION_CATALOG: RecommendedBook[] = [
     genres: ['literary', 'historical'],
     matchTag: 'Restrained',
     reason: 'Unspoken regret and quiet devotion across a changing England.',
-    coverPalette: { bg: '#2C3A39', accent: '#DEAD55', text: '#FFFDF9', band: '#DFD9D0' },
+    coverPalette: { bg: '#2C3A39', accent: '#D4A148', text: '#FFFDF8', band: '#D8CFC0' },
   },
   {
     id: 'rec-invisible-cities',
@@ -90,7 +109,7 @@ const RECOMMENDATION_CATALOG: RecommendedBook[] = [
     genres: ['magical-realism', 'philosophy', 'poetry', 'short-stories'],
     matchTag: 'Poetic',
     reason: 'Pocket-sized meditations on memory, desire, and imagined places.',
-    coverPalette: { bg: '#5B3B52', accent: '#DEAD55', text: '#FFFCF6', band: '#F9ECE6' },
+    coverPalette: { bg: '#5B3B52', accent: '#D4A148', text: '#FFFDF8', band: '#F8E8E1' },
   },
   {
     id: 'rec-a-fine-balance',
@@ -99,7 +118,7 @@ const RECOMMENDATION_CATALOG: RecommendedBook[] = [
     genres: ['indian-classics', 'historical', 'literary'],
     matchTag: 'Deeply Human',
     reason: 'Four lives bound together by resilience, humor, and tenderness.',
-    coverPalette: { bg: '#B84E1E', accent: '#FFFCF6', text: '#FFFCF6', band: '#DEAD55' },
+    coverPalette: { bg: '#C24B27', accent: '#FFFDF8', text: '#FFFDF8', band: '#D4A148' },
   },
   {
     id: 'rec-left-hand-of-darkness',
@@ -108,7 +127,7 @@ const RECOMMENDATION_CATALOG: RecommendedBook[] = [
     genres: ['sci-fi', 'philosophy', 'literary'],
     matchTag: 'Thoughtful Sci-Fi',
     reason: 'An unforgettable journey of trust across a frozen alien world.',
-    coverPalette: { bg: '#1E3F4B', accent: '#D7F0ED', text: '#FFFCF6', band: '#9C698B' },
+    coverPalette: { bg: '#1E3F4B', accent: '#DCE8E4', text: '#FFFDF8', band: '#9C698B' },
   },
   {
     id: 'rec-shadow-of-the-wind',
@@ -117,7 +136,7 @@ const RECOMMENDATION_CATALOG: RecommendedBook[] = [
     genres: ['mystery', 'historical', 'literary', 'magical-realism'],
     matchTag: 'Page-Turner',
     reason: 'A hidden Barcelona library pulls one reader into a gothic secret.',
-    coverPalette: { bg: '#172726', accent: '#DEAD55', text: '#FFFDF9', band: '#B84E1E' },
+    coverPalette: { bg: '#1A2422', accent: '#D4A148', text: '#FFFDF8', band: '#C24B27' },
   },
   {
     id: 'rec-midnights-children',
@@ -126,7 +145,7 @@ const RECOMMENDATION_CATALOG: RecommendedBook[] = [
     genres: ['indian-classics', 'magical-realism', 'historical'],
     matchTag: 'Vibrant',
     reason: 'Playful, exuberant storytelling braided with modern Indian history.',
-    coverPalette: { bg: '#8B3E1C', accent: '#DEAD55', text: '#FFFCF6', band: '#F2ECE1' },
+    coverPalette: { bg: '#8B3E1C', accent: '#D4A148', text: '#FFFDF8', band: '#EAE1D1' },
   },
   {
     id: 'rec-meditations',
@@ -135,7 +154,7 @@ const RECOMMENDATION_CATALOG: RecommendedBook[] = [
     genres: ['philosophy', 'non-fiction', 'memoir'],
     matchTag: 'Reflective',
     reason: 'Private journal entries on stillness, duty, and perspective.',
-    coverPalette: { bg: '#4E4A43', accent: '#DEAD55', text: '#FFFCF6', band: '#DFD9D0' },
+    coverPalette: { bg: '#4E4A43', accent: '#D4A148', text: '#FFFDF8', band: '#D8CFC0' },
   },
   {
     id: 'rec-pachinko',
@@ -144,7 +163,7 @@ const RECOMMENDATION_CATALOG: RecommendedBook[] = [
     genres: ['historical', 'literary'],
     matchTag: 'Multi-Gen',
     reason: 'Four generations enduring exile with grit and fierce love.',
-    coverPalette: { bg: '#005552', accent: '#DEAD55', text: '#FFFCF6', band: '#F9ECE6' },
+    coverPalette: { bg: '#183834', accent: '#D4A148', text: '#FFFDF8', band: '#F8E8E1' },
   },
   {
     id: 'rec-palace-of-illusions',
@@ -153,7 +172,7 @@ const RECOMMENDATION_CATALOG: RecommendedBook[] = [
     genres: ['indian-classics', 'fantasy', 'historical'],
     matchTag: 'Myth Retold',
     reason: 'A vivid, fiery retelling of the Mahabharata from Panchaali’s eyes.',
-    coverPalette: { bg: '#6F3453', accent: '#DEAD55', text: '#FFFCF6', band: '#F2ECE1' },
+    coverPalette: { bg: '#6F3453', accent: '#D4A148', text: '#FFFDF8', band: '#EAE1D1' },
   },
   {
     id: 'rec-norwegian-wood',
@@ -162,7 +181,7 @@ const RECOMMENDATION_CATALOG: RecommendedBook[] = [
     genres: ['literary', 'memoir'],
     matchTag: 'Melancholic',
     reason: 'Late-1960s youth, music, loss, and quiet late-night walks.',
-    coverPalette: { bg: '#217B44', accent: '#FFFCF6', text: '#FFFCF6', band: '#EAF4EE' },
+    coverPalette: { bg: '#217B44', accent: '#FFFDF8', text: '#FFFDF8', band: '#EAF4EE' },
   },
   {
     id: 'rec-sapiens',
@@ -171,7 +190,7 @@ const RECOMMENDATION_CATALOG: RecommendedBook[] = [
     genres: ['non-fiction', 'historical', 'philosophy'],
     matchTag: 'Big Picture',
     reason: 'A brisk synthesis of the myths and ideas that shaped humanity.',
-    coverPalette: { bg: '#A06A14', accent: '#FFFCF6', text: '#FFFCF6', band: '#FAF4EB' },
+    coverPalette: { bg: '#A06A14', accent: '#FFFDF8', text: '#FFFDF8', band: '#F6EFE2' },
   },
   {
     id: 'rec-fictions',
@@ -180,7 +199,7 @@ const RECOMMENDATION_CATALOG: RecommendedBook[] = [
     genres: ['short-stories', 'magical-realism', 'philosophy', 'mystery'],
     matchTag: 'Mind-Bending',
     reason: 'Infinite libraries, forked paths, and razor-sharp short fictions.',
-    coverPalette: { bg: '#2B3635', accent: '#B84E1E', text: '#FFFCF6', band: '#DEAD55' },
+    coverPalette: { bg: '#2B3635', accent: '#C24B27', text: '#FFFDF8', band: '#D4A148' },
   },
 ];
 
@@ -302,6 +321,7 @@ export function recommendedToBookStub(rec: RecommendedBook): Book {
     status: 'reading',
     currentChapter: 1,
     thoughtCount: 0,
+    coverUrl: rec.coverUrl ?? null,
     coverPalette: rec.coverPalette,
     subjects: rec.genres,
   };

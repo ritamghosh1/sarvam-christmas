@@ -32,6 +32,11 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import {
+  AnimatedAuthCard,
+  AuthEditorialShowcase,
+  AuthMobileHeader,
+} from '../components/AuthShowcase';
 import { AppShell } from '../components/AppShell';
 import { MonoBadge } from '../components/Badges';
 import { BookCover } from '../components/BookCover';
@@ -74,6 +79,7 @@ export default function AgentHomeScreen() {
     setActiveBookId,
     updateBook,
     submitIntakeTurn,
+    fetchNextRecommendations,
     profile,
     userEmail,
     preferredGenres,
@@ -106,6 +112,9 @@ export default function AgentHomeScreen() {
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [recommendationsOpen, setRecommendationsOpen] = useState(false);
   const [modalRecommendations, setModalRecommendations] = useState<RecommendedBook[]>([]);
+  const [modalRecSource, setModalRecSource] = useState<'sarvam_ai' | 'fallback'>('fallback');
+  const [modalRecLoading, setModalRecLoading] = useState(false);
+  const [modalRecBasis, setModalRecBasis] = useState<string | null>(null);
   const [visibleNotesLimit, setVisibleNotesLimit] = useState(INITIAL_NOTES_LIMIT);
 
   // Redirect newly registered users into the 3-step onboarding flow
@@ -227,239 +236,31 @@ export default function AgentHomeScreen() {
       (authMode === 'login' || displayName.trim().length > 0);
 
     const authCard = (
-      <View
-        className="bg-surface border border-line rounded-xl p-gutter-xl gap-gutter-md w-full"
-        style={{
-          maxWidth: 440,
-          shadowColor: '#172726',
-          shadowOpacity: 0.06,
-          shadowRadius: 16,
-          shadowOffset: { width: 0, height: 6 },
-          elevation: 2,
+      <AnimatedAuthCard
+        authMode={authMode}
+        onChangeMode={(mode) => {
+          setAuthMode(mode);
+          clearError();
         }}
-      >
-        <View className="gap-1">
-          <Text className="font-headline text-headline-md text-ink">
-            {authMode === 'login' ? 'Welcome back' : 'Create your desk'}
-          </Text>
-          <Text className="font-body text-body-sm text-ink-2">
-            {authMode === 'login'
-              ? 'Sign in to pick up where you left off.'
-              : 'Next, you will pick your language, genres, and opening shelf.'}
-          </Text>
-        </View>
-
-        <View className="flex-row bg-surface-2 rounded-lg p-1 border border-line">
-          <Pressable
-            onPress={() => {
-              setAuthMode('login');
-              clearError();
-            }}
-            className={`flex-1 py-2 rounded-md items-center ${
-              authMode === 'login' ? 'bg-surface border border-line' : ''
-            }`}
-          >
-            <Text
-              className={`font-label text-label-md ${
-                authMode === 'login' ? 'text-ink' : 'text-ink-2'
-              }`}
-            >
-              Sign In
-            </Text>
-          </Pressable>
-          <Pressable
-            onPress={() => {
-              setAuthMode('register');
-              clearError();
-            }}
-            className={`flex-1 py-2 rounded-md items-center ${
-              authMode === 'register' ? 'bg-surface border border-line' : ''
-            }`}
-          >
-            <Text
-              className={`font-label text-label-md ${
-                authMode === 'register' ? 'text-ink' : 'text-ink-2'
-              }`}
-            >
-              Create Account
-            </Text>
-          </Pressable>
-        </View>
-
-        {authMode === 'register' && (
-          <View className="gap-1">
-            <Text className="font-mono-bold text-[10px] tracking-[0.8px] text-muted uppercase">
-              Name
-            </Text>
-            <TextInput
-              value={displayName}
-              onChangeText={setDisplayName}
-              placeholder="Your name"
-              placeholderTextColor="#757069"
-              autoCapitalize="words"
-              className="font-body text-body-md text-ink bg-background border border-line rounded-md px-gutter-md py-3"
-            />
-          </View>
-        )}
-
-        <View className="gap-1">
-          <Text className="font-mono-bold text-[10px] tracking-[0.8px] text-muted uppercase">
-            Email
-          </Text>
-          <TextInput
-            value={email}
-            onChangeText={setEmail}
-            placeholder="you@example.com"
-            placeholderTextColor="#757069"
-            autoCapitalize="none"
-            keyboardType="email-address"
-            className="font-body text-body-md text-ink bg-background border border-line rounded-md px-gutter-md py-3"
-          />
-        </View>
-
-        <View className="gap-1">
-          <Text className="font-mono-bold text-[10px] tracking-[0.8px] text-muted uppercase">
-            Password
-          </Text>
-          <View className="flex-row items-center bg-background border border-line rounded-md px-gutter-md">
-            <TextInput
-              value={password}
-              onChangeText={setPassword}
-              placeholder={
-                authMode === 'register' ? 'At least 6 characters' : 'Enter password'
-              }
-              placeholderTextColor="#757069"
-              secureTextEntry={!showPassword}
-              onSubmitEditing={() => void handleAuthSubmit()}
-              className="flex-1 font-body text-body-md text-ink py-3"
-            />
-            <Pressable
-              onPress={() => setShowPassword((v) => !v)}
-              className="pl-2 py-2"
-            >
-              {showPassword ? (
-                <EyeOff size={17} color="#67635C" />
-              ) : (
-                <Eye size={17} color="#67635C" />
-              )}
-            </Pressable>
-          </View>
-        </View>
-
-        {error && (
-          <View className="bg-terracotta-soft border border-terracotta/30 rounded-md px-gutter-md py-2.5">
-            <Text className="font-body text-body-sm text-on-terracotta-soft">
-              {error}
-            </Text>
-          </View>
-        )}
-
-        <Pressable
-          onPress={() => void handleAuthSubmit()}
-          disabled={!canSubmit}
-          className={`py-3.5 rounded-md items-center ${
-            canSubmit ? 'bg-primary active:opacity-90' : 'bg-line'
-          }`}
-        >
-          {signingIn ? (
-            <ActivityIndicator color="#FFFCF6" />
-          ) : (
-            <Text className="font-label text-label-lg text-on-primary">
-              {authMode === 'register' ? 'Continue →' : 'Sign In'}
-            </Text>
-          )}
-        </Pressable>
-      </View>
+        displayName={displayName}
+        onChangeDisplayName={setDisplayName}
+        email={email}
+        onChangeEmail={setEmail}
+        password={password}
+        onChangePassword={setPassword}
+        showPassword={showPassword}
+        onTogglePassword={() => setShowPassword((v) => !v)}
+        signingIn={signingIn}
+        canSubmit={canSubmit}
+        error={error}
+        onSubmit={() => void handleAuthSubmit()}
+      />
     );
 
     if (isDesktopWeb) {
       return (
         <View className="flex-1 flex-row bg-background">
-          {/* Left Editorial Showcase Panel (10% deep forest teal anchor) */}
-          <View
-            className="bg-inverse px-14 py-12 justify-between"
-            style={{ flex: 1.15 }}
-          >
-            <View className="flex-row items-center gap-3">
-              <Image
-                source={require('../assets/logo-mark.png')}
-                style={{ width: 44, height: 44, borderRadius: 22 }}
-                accessibilityLabel="Theia logo"
-              />
-              <View>
-                <Text className="font-headline text-headline-md text-on-inverse">
-                  Theia
-                </Text>
-                <Text className="font-mono text-[10px] tracking-[1px] text-primary-soft uppercase">
-                  Voice-First Reading Companion
-                </Text>
-              </View>
-            </View>
-
-            <View className="gap-7" style={{ maxWidth: 520 }}>
-              <View
-                style={{
-                  width: 56,
-                  height: 2,
-                  backgroundColor: '#DEAD55',
-                  borderRadius: 999,
-                }}
-              />
-              <Text className="font-headline text-[42px] leading-[48px] text-on-inverse">
-                Remember every chapter in your own voice.
-              </Text>
-              <Text className="font-body text-[16px] leading-[26px] text-primary-soft">
-                Speak freely in English, Bengali, Hindi, or any Indian language. Theia keeps your notes chapter-locked, spoiler-free, and grounded strictly in what you actually thought.
-              </Text>
-
-              {/* Tactile Ivory Sample Thought Card */}
-              <View
-                className="bg-surface rounded-xl p-5 gap-2.5 border border-line"
-                style={{
-                  shadowColor: '#070C0C',
-                  shadowOpacity: 0.16,
-                  shadowRadius: 18,
-                  shadowOffset: { width: 0, height: 8 },
-                }}
-              >
-                <View className="flex-row items-center justify-between">
-                  <View className="flex-row items-center gap-2">
-                    <Text className="font-title-italic text-label-lg text-primary">
-                      04
-                    </Text>
-                    <MonoBadge label="CH. 4" />
-                    <MonoBadge label="THEORY" tone="surface" />
-                  </View>
-                  <View className="flex-row items-center gap-1 px-2 py-0.5 rounded-full bg-terracotta-soft">
-                    <Mic size={10} color="#B84E1E" />
-                    <Text className="font-mono-bold text-[9px] text-on-terracotta-soft uppercase">
-                      Voice Note
-                    </Text>
-                  </View>
-                </View>
-                <Text className="font-headline-italic text-title-md text-ink leading-[24px]">
-                  “The house feels less like a prison and more like an archive of forgotten seasons.”
-                </Text>
-                <Text className="font-mono text-[10px] text-muted">
-                  Piranesi · Grounded in your voice · 0 external plot details
-                </Text>
-              </View>
-            </View>
-
-            <View className="flex-row items-center gap-6">
-              <Text className="font-mono text-[11px] text-primary-soft/90">
-                22+ Indian Languages
-              </Text>
-              <Text className="font-mono text-[11px] text-secondary">•</Text>
-              <Text className="font-mono text-[11px] text-primary-soft/90">
-                Anti-Spoiler Lock
-              </Text>
-              <Text className="font-mono text-[11px] text-secondary">•</Text>
-              <Text className="font-mono text-[11px] text-primary-soft/90">
-                Grounded Reviews
-              </Text>
-            </View>
-          </View>
+          <AuthEditorialShowcase />
 
           {/* Right Warm Paper Auth Panel */}
           <ScrollView
@@ -494,50 +295,9 @@ export default function AgentHomeScreen() {
             automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
             showsVerticalScrollIndicator={false}
           >
-            <View className="gap-gutter-md">
-              <View className="flex-row items-center gap-gutter-sm">
-                <Image
-                  source={require('../assets/logo-mark.png')}
-                  style={{ width: 44, height: 44, borderRadius: 22 }}
-                  accessibilityLabel="Theia logo"
-                />
-                <View className="flex-1 min-w-0">
-                  <Text className="font-headline text-headline-md text-ink">
-                    Theia
-                  </Text>
-                  <Text className="font-mono text-[10px] tracking-[1px] text-muted uppercase">
-                    Reading Companion
-                  </Text>
-                </View>
-              </View>
-
-              <View
-                style={{
-                  width: 40,
-                  height: 2,
-                  backgroundColor: '#DEAD55',
-                  borderRadius: 999,
-                }}
-              />
-              <Text className="font-headline text-display-lg-mobile text-ink leading-[34px]">
-                Remember every chapter in your own voice.
-              </Text>
-              <Text className="font-body text-body-md text-ink-2">
-                Capture thoughts in English, Bengali, Hindi, or any Indian language—with spoiler-free recaps and grounded reviews.
-              </Text>
-            </View>
+            <AuthMobileHeader />
 
             {authCard}
-
-            <View className="flex-row flex-wrap items-center justify-center gap-1.5">
-              <Sparkles size={13} color="#B84E1E" />
-              <Text
-                className="font-body text-body-sm text-muted text-center"
-                style={{ flexShrink: 1 }}
-              >
-                Personalized language, genres &amp; picks right after sign-up
-              </Text>
-            </View>
           </ScrollView>
         </KeyboardAvoidingView>
       </SafeAreaView>
@@ -595,8 +355,24 @@ export default function AgentHomeScreen() {
 
   const openRecommendationsModal = () => {
     setRecActionError(null);
-    setModalRecommendations(homeRecommendations);
+    setModalRecommendations([]);
+    setModalRecBasis('Analyzing your shelf and reading taste...');
+    setModalRecSource('sarvam_ai');
     setRecommendationsOpen(true);
+    setModalRecLoading(true);
+    void fetchNextRecommendations({
+      completedBook: latestFinishedBook,
+      genres: preferredGenres,
+      limit: 4,
+    })
+      .then((res) => {
+        setModalRecommendations(res.items);
+        setModalRecSource(res.source);
+        setModalRecBasis(res.basisSubtitle);
+      })
+      .finally(() => {
+        setModalRecLoading(false);
+      });
   };
 
   const closeRecommendationsModal = () => {
@@ -709,7 +485,7 @@ export default function AgentHomeScreen() {
             <EditorialPress
               key={note.id}
               onPress={() => router.push(`/stage/${heroBook.id}`)}
-              className="bg-surface border border-line rounded-lg p-gutter-md gap-1.5"
+              className="web-spotlight web-card-hover bg-surface border border-line rounded-lg p-gutter-md gap-1.5"
             >
               <View className="flex-row items-center justify-between gap-2">
                 <View className="flex-1 min-w-0 flex-row items-center gap-gutter-sm flex-wrap">
@@ -826,7 +602,7 @@ export default function AgentHomeScreen() {
             <Pressable
               onPress={openRecommendationsModal}
               accessibilityLabel="Open book recommendations"
-              className="flex-row items-center gap-1.5 px-3.5 py-2 rounded-full bg-terracotta-soft border border-terracotta/25 active:opacity-90 shrink-0"
+              className="web-filter-pill flex-row items-center gap-1.5 px-3.5 py-2 rounded-full bg-terracotta-soft border border-terracotta/25 active:opacity-90 shrink-0"
             >
               <Sparkles size={13} color="#B84E1E" />
               <Text
@@ -897,7 +673,7 @@ export default function AgentHomeScreen() {
               <EditorialPress
                 onPress={() => setSwitcherOpen(true)}
                 containerStyle={{ flex: 1, maxWidth: '64%' }}
-                className="flex-row items-center justify-between gap-1.5 px-3.5 py-2 rounded-full bg-background border border-line"
+                className="web-filter-pill flex-row items-center justify-between gap-1.5 px-3.5 py-2 rounded-full bg-background border border-line"
                 accessibilityLabel="Switch active reading book"
               >
                 <Text
@@ -929,19 +705,23 @@ export default function AgentHomeScreen() {
                     shadowOffset: { width: 0, height: 4 },
                     elevation: 2,
                   }}
-                  className="bg-surface rounded-2xl p-gutter-lg gap-gutter-md border border-line"
+                  className={`bg-surface rounded-2xl p-gutter-lg gap-gutter-md border border-line ${
+                    isDesktopWeb ? 'web-spotlight web-tilt-card' : ''
+                  }`}
                 >
                   <Pressable
                     onPress={() => openBookToCapture(heroBook, 'text')}
                     className="flex-row items-start gap-gutter-md"
                   >
-                    <BookCover book={heroBook} width={78} height={114} />
+                    <View className={isDesktopWeb ? 'web-book-lift' : undefined}>
+                      <BookCover book={heroBook} width={78} height={114} />
+                    </View>
                     <View className="flex-1 min-w-0 gap-1.5">
                       <View className="flex-row items-center justify-between gap-1.5">
                         <View className="flex-1 min-w-0 flex-row items-center gap-1.5 flex-wrap">
                           <MonoBadge label={`CH. ${heroBook.currentChapter}`} />
                           <View className="flex-row items-center gap-1 px-2 py-0.5 rounded-full bg-success-soft">
-                            <View className="w-1.5 h-1.5 rounded-full bg-success" />
+                            <View className="w-1.5 h-1.5 rounded-full bg-success web-dot-ping" />
                             <Text className="font-mono-bold text-[9px] text-on-success-soft uppercase">
                               {heroBook.status === 'finished' ? 'Finished' : 'Active'}
                             </Text>
@@ -1040,7 +820,7 @@ export default function AgentHomeScreen() {
                     <EditorialPress
                       onPress={() => openBookToCapture(heroBook, 'text')}
                       containerStyle={{ flex: 1 }}
-                      className="flex-row items-center justify-center gap-1.5 px-3 py-2.5 rounded-full bg-primary-soft"
+                      className="web-filter-pill flex-row items-center justify-center gap-1.5 px-3 py-2.5 rounded-full bg-primary-soft"
                     >
                       <PenLine size={14} color="#004340" strokeWidth={2} />
                       <Text
@@ -1057,7 +837,7 @@ export default function AgentHomeScreen() {
                         router.push('/recap-sheet');
                       }}
                       containerStyle={{ flex: 1 }}
-                      className="flex-row items-center justify-center gap-1.5 px-3 py-2.5 rounded-full bg-terracotta-soft"
+                      className="web-filter-pill flex-row items-center justify-center gap-1.5 px-3 py-2.5 rounded-full bg-terracotta-soft"
                     >
                       <Headphones size={14} color="#B84E1E" strokeWidth={2} />
                       <Text
@@ -1075,7 +855,7 @@ export default function AgentHomeScreen() {
                       }}
                       containerStyle={{ flex: 1 }}
                       accessibilityLabel="Open review and post creation flow"
-                      className="flex-row items-center justify-center gap-1.5 px-3 py-2.5 rounded-full bg-primary"
+                      className="web-magnetic web-cta-shimmer flex-row items-center justify-center gap-1.5 px-3 py-2.5 rounded-full bg-primary"
                     >
                       <MessageSquareText size={14} color="#FFFCF6" strokeWidth={2} />
                       <Text
@@ -1125,7 +905,7 @@ export default function AgentHomeScreen() {
               <View className="flex-row flex-wrap items-center justify-center gap-gutter-sm">
                 <EditorialPress
                   onPress={() => setNewBookOpen(true)}
-                  className="px-gutter-md py-2.5 rounded-full bg-primary"
+                  className="web-magnetic web-cta-shimmer px-gutter-md py-2.5 rounded-full bg-primary"
                 >
                   <Text className="font-label text-label-md text-on-primary">
                     + Add Book
@@ -1267,7 +1047,7 @@ export default function AgentHomeScreen() {
                   }`}
                 >
                   {creatingBook ? (
-                    <ActivityIndicator color="#FFFCF6" />
+                    <ActivityIndicator color="#FFFDF9" />
                   ) : (
                     <Text className="font-label text-label-lg text-on-primary">
                       Add Book &amp; Open →
@@ -1369,10 +1149,10 @@ export default function AgentHomeScreen() {
       <RecommendationsModal
         visible={recommendationsOpen}
         onClose={closeRecommendationsModal}
-        recommendations={
-          recommendationsOpen ? modalRecommendations : homeRecommendations
-        }
-        basisSubtitle={recommendationsBasis}
+        recommendations={modalRecommendations}
+        basisSubtitle={modalRecBasis ?? recommendationsBasis}
+        source={modalRecSource}
+        loading={modalRecLoading}
         addingRecId={addingRecId}
         addedRecIds={addedRecIds}
         error={recActionError}

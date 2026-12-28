@@ -142,7 +142,7 @@ export function AppShell({
             {/* Brand Lockup */}
             <Pressable
               onPress={() => router.replace('/')}
-              className="flex-row items-center gap-3 px-1"
+              className="web-btn flex-row items-center gap-3 px-1"
             >
               <Image
                 source={require('../assets/logo-mark.png')}
@@ -171,12 +171,13 @@ export function AppShell({
                   <Pressable
                     key={item.key}
                     onPress={item.onPress}
-                    className={`flex-row items-center justify-between px-3 py-2.5 rounded-md border ${
+                    className={`web-nav-pill flex-row items-center justify-between px-3 py-2.5 rounded-md border ${
                       isActive
-                        ? 'bg-primary-soft border-primary/20'
+                        ? 'bg-primary-soft border-primary/25'
                         : 'bg-transparent border-transparent hover:bg-surface-2'
                     }`}
                   >
+                    {isActive && <View className="web-nav-active-bar" />}
                     <View className="flex-row items-center gap-3">
                       <Icon
                         size={18}
@@ -216,7 +217,7 @@ export function AppShell({
               <Pressable
                 onPress={handleMic}
                 accessibilityLabel="Talk to Theia"
-                className="flex-row items-center justify-center gap-2 py-3 rounded-md bg-terracotta active:opacity-90"
+                className="web-btn web-magnetic web-mic-aura flex-row items-center justify-center gap-2 py-3 rounded-md bg-terracotta active:opacity-90"
                 style={{
                   shadowColor: '#172726',
                   shadowOpacity: 0.1,
@@ -233,7 +234,7 @@ export function AppShell({
               <Pressable
                 onPress={() => router.push('/live')}
                 accessibilityLabel="Start live voice chat"
-                className="flex-row items-center justify-center gap-2 py-2.5 rounded-md bg-primary-soft border border-primary/20 active:opacity-90"
+                className="web-btn web-magnetic flex-row items-center justify-center gap-2 py-2.5 rounded-md bg-primary-soft border border-primary/30 active:opacity-90"
               >
                 <AudioWaveform size={16} color="#004340" strokeWidth={2.2} />
                 <Text className="font-label text-label-md text-on-primary-soft">
@@ -245,7 +246,7 @@ export function AppShell({
                 <Pressable
                   onPress={onNewBookPress}
                   accessibilityLabel="Add new book"
-                  className="flex-row items-center justify-center gap-2 py-2.5 rounded-md bg-primary active:opacity-90"
+                  className="web-btn web-magnetic web-cta-shimmer flex-row items-center justify-center gap-2 py-2.5 rounded-md bg-primary active:opacity-90"
                 >
                   <Plus size={16} color="#FFFCF6" strokeWidth={2.4} />
                   <Text className="font-label text-label-md text-on-primary">
@@ -259,7 +260,7 @@ export function AppShell({
           {/* Bottom Profile & Language Card */}
           <Pressable
             onPress={() => router.push('/profile')}
-            className="flex-row items-center gap-3 p-3 rounded-lg bg-background border border-line hover:bg-surface-2"
+            className="web-spotlight web-card-hover web-btn flex-row items-center gap-3 p-3 rounded-lg bg-background border border-line hover:bg-surface-2"
           >
             <View className="w-9 h-9 rounded-full bg-inverse items-center justify-center">
               <Text className="font-headline text-title-md text-on-inverse">
@@ -284,13 +285,46 @@ export function AppShell({
         </View>
 
         {/* Main Wide Web Canvas */}
-        <View className="flex-1 bg-background">
+        <View
+          className="flex-1 bg-background overflow-hidden"
+          style={{ position: 'relative' }}
+        >
+          {/* Ambient drifting warm paper glow */}
           <View
-            className="flex-1"
+            pointerEvents="none"
+            className="web-orb-a"
+            style={{
+              position: 'absolute',
+              top: -140,
+              right: -120,
+              width: 380,
+              height: 380,
+              borderRadius: 999,
+              backgroundColor: 'rgba(222, 173, 85, 0.14)',
+              ...({ filter: 'blur(78px)' } as object),
+            }}
+          />
+          <View
+            pointerEvents="none"
+            className="web-orb-b"
+            style={{
+              position: 'absolute',
+              bottom: -160,
+              left: -80,
+              width: 340,
+              height: 340,
+              borderRadius: 999,
+              backgroundColor: 'rgba(184, 78, 30, 0.09)',
+              ...({ filter: 'blur(82px)' } as object),
+            }}
+          />
+          <View
+            className="flex-1 web-fade-in"
             style={{
               width: '100%',
               maxWidth: 1120,
               alignSelf: 'center',
+              zIndex: 1,
             }}
           >
             {children}

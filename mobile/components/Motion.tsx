@@ -2,9 +2,11 @@ import { Star } from 'lucide-react-native';
 import React, { useEffect } from 'react';
 import {
   LayoutChangeEvent,
+  Platform,
   Pressable,
   PressableProps,
   StyleProp,
+  StyleSheet,
   View,
   ViewStyle,
 } from 'react-native';
@@ -52,39 +54,71 @@ export function EditorialPress({
     transform: [{ scale: scale.get() }],
   }));
 
-  return (
-    <Pressable
-      style={containerStyle}
-      onPressIn={(e) => {
-        if (!reduced) {
-          scale.set(
-            withTiming(scaleTo, {
-              duration: 110,
-              easing: EASE_OUT_EDITORIAL,
-              reduceMotion: ReduceMotion.System,
-            })
-          );
-        }
-        onPressIn?.(e);
-      }}
-      onPressOut={(e) => {
-        if (!reduced) {
-          scale.set(
-            withSpring(1, {
-              duration: 240,
-              dampingRatio: 0.85,
-              reduceMotion: ReduceMotion.System,
-            })
-          );
-        }
-        onPressOut?.(e);
-      }}
-      {...rest}
-    >
-      <Animated.View style={[animStyle, style]} className={className}>
+  // On web, NativeWind v4 does not apply className styling reliably to Animated.View,
+  // which previously hid button backgrounds/borders and broke flex: 1 segmented rows.
+  if (Platform.OS === 'web') {
+    return (
+      <Pressable
+        className={`${className ?? ''} web-btn`.trim()}
+        style={[containerStyle, style]}
+        onPressIn={onPressIn}
+        onPressOut={onPressOut}
+        {...rest}
+      >
         {children}
-      </Animated.View>
-    </Pressable>
+      </Pressable>
+    );
+  }
+
+  const flat = StyleSheet.flatten([containerStyle, style]);
+  const outerLayoutStyle: ViewStyle | undefined =
+    flat &&
+    (flat.flex !== undefined ||
+      flat.flexGrow !== undefined ||
+      flat.minWidth !== undefined ||
+      flat.maxWidth !== undefined)
+      ? {
+          flex: flat.flex,
+          flexGrow: flat.flexGrow,
+          minWidth: flat.minWidth,
+          maxWidth: flat.maxWidth,
+        }
+      : undefined;
+
+  return (
+    <Animated.View style={[animStyle, outerLayoutStyle]}>
+      <Pressable
+        className={className}
+        style={style}
+        onPressIn={(e) => {
+          if (!reduced) {
+            scale.set(
+              withTiming(scaleTo, {
+                duration: 110,
+                easing: EASE_OUT_EDITORIAL,
+                reduceMotion: ReduceMotion.System,
+              })
+            );
+          }
+          onPressIn?.(e);
+        }}
+        onPressOut={(e) => {
+          if (!reduced) {
+            scale.set(
+              withSpring(1, {
+                duration: 240,
+                dampingRatio: 0.85,
+                reduceMotion: ReduceMotion.System,
+              })
+            );
+          }
+          onPressOut?.(e);
+        }}
+        {...rest}
+      >
+        {children}
+      </Pressable>
+    </Animated.View>
   );
 }
 

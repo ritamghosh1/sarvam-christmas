@@ -754,7 +754,7 @@ export default function CaptureScreen() {
                       disabled={isSubmitting}
                       className="w-8 h-8 rounded-full bg-primary items-center justify-center shrink-0"
                     >
-                      <Send size={14} color="#FFFCF6" />
+                      <Send size={14} color="#FFFDF9" />
                     </Pressable>
                   ) : null}
                 </View>

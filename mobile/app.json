@@ -13,6 +13,10 @@
       "resizeMode": "contain",
       "backgroundColor": "#182827"
     },
+    "web": {
+      "bundler": "metro",
+      "output": "single"
+    },
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "app.theia.reader"

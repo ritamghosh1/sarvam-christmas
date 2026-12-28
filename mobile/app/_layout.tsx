@@ -1,4 +1,5 @@
 import '../global.css';
+import '../../web/styles.css';
 
 import {
   DMSans_400Regular,
@@ -20,8 +21,10 @@ import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect } from 'react';
+import { Platform } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { mountPointerEffects } from '../../web/pointerEngine';
 import { TheiaStoreProvider } from '../lib/store';
 
 void SplashScreen.preventAutoHideAsync();
@@ -44,6 +47,11 @@ export default function RootLayout() {
       void SplashScreen.hideAsync();
     }
   }, [fontsLoaded]);
+
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    return mountPointerEffects();
+  }, []);
 
   if (!fontsLoaded) {
     return null;

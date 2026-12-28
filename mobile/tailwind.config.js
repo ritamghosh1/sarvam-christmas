@@ -1,8 +1,12 @@
 /** @type {import('tailwindcss').Config} */
-// Synced from Stitch MCP project: Theia AI Book Companion (Hearth Editorial)
+// Hearth Editorial palette (aligned with DESIGN.md and Concept C logo)
 module.exports = {
   darkMode: 'class',
-  content: ['./app/**/*.{js,jsx,ts,tsx}', './components/**/*.{js,jsx,ts,tsx}'],
+  content: [
+    './app/**/*.{js,jsx,ts,tsx}',
+    './components/**/*.{js,jsx,ts,tsx}',
+    '../web/**/*.{js,jsx,ts,tsx}',
+  ],
   presets: [require('nativewind/preset')],
   theme: {
     extend: {
@@ -11,6 +15,8 @@ module.exports = {
         'on-primary': '#FFFCF6',
         'primary-soft': '#D7F0ED',
         'on-primary-soft': '#004340',
+        inverse: '#004340',
+        'on-inverse': '#FFFCF6',
         secondary: '#DEAD55',
         'on-secondary': '#172726',
         tertiary: '#9C698B',
@@ -29,8 +35,6 @@ module.exports = {
         'ink-2': '#67635C',
         muted: '#757069',
         line: '#DFD9D0',
-        inverse: '#004340',
-        'on-inverse': '#FFFCF6',
         success: '#217B44',
         'on-success': '#FFFFFF',
         'success-soft': '#EAF4EE',

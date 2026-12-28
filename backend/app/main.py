@@ -35,6 +35,10 @@ from app.agents.memory import (
     run_memory_router_background,
 )
 from app.agents.recap import generate_audio_recap, get_recap_cache_path
+from app.agents.recommender import (
+    generate_onboarding_recommendations,
+    generate_post_completion_recommendations,
+)
 from app.auth import (
     create_access_token,
     get_current_user_id,
@@ -43,6 +47,7 @@ from app.auth import (
 )
 from app.config import get_settings
 from app.db import get_db
+from app.middleware.rate_limit import rate_limiter
 from app.models import Book, BookMemory, DraftVersion, User, UserMemory
 from app.routes.samvaad import router as samvaad_router
 from app.schemas import (
@@ -64,7 +69,10 @@ from app.schemas import (
     LoginRequest,
     LogSessionRequest,
     LogShareRequest,
+    NextRecommendationsRequest,
+    OnboardingRecommendationsRequest,
     RecapResponse,
+    RecommendationsResponse,
     RegisterRequest,
     ReviseDraftRequest,
     SuggestRatingOut,
@@ -230,6 +238,25 @@ async def request_trace_middleware(request: Request, call_next):
             client_ip,
         )
 
+    limit_result = rate_limiter.check(request)
+    if limit_result is not None and not limit_result.allowed:
+        headers = {
+            "X-Request-ID": request_id,
+            "X-Content-Type-Options": "nosniff",
+            "X-Frame-Options": "DENY",
+            "Referrer-Policy": "no-referrer",
+            "Permissions-Policy": "camera=(), geolocation=()",
+            "Retry-After": str(limit_result.retry_after_sec),
+            "X-RateLimit-Limit": str(limit_result.limit),
+            "X-RateLimit-Remaining": "0",
+            **_cors_headers_for_request(request),
+        }
+        return JSONResponse(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            content={"detail": "Rate limit exceeded. Please try again shortly."},
+            headers=headers,
+        )
+
     try:
         response = await call_next(request)
     except Exception as exc:  # noqa: BLE001 - return JSON with CORS headers on unhandled errors
@@ -260,6 +287,7 @@ async def request_trace_middleware(request: Request, call_next):
             "X-Content-Type-Options": "nosniff",
             "X-Frame-Options": "DENY",
             "Referrer-Policy": "no-referrer",
+            "Permissions-Policy": "camera=(), geolocation=()",
             **_cors_headers_for_request(request),
         }
         safe_detail = (
@@ -278,6 +306,10 @@ async def request_trace_middleware(request: Request, call_next):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["Permissions-Policy"] = "camera=(), geolocation=()"
+    if limit_result is not None:
+        response.headers["X-RateLimit-Limit"] = str(limit_result.limit)
+        response.headers["X-RateLimit-Remaining"] = str(limit_result.remaining)
     if not skip_log:
         trace_logger.info(
             "REQ  [%s] <-- %s %s %s (%dms)",
@@ -1375,3 +1407,40 @@ async def sarvam_identify_language(
             detail=f"Language detection failed: {exc}",
         ) from exc
     return IdentifyLanguageResponse(**res)
+
+
+@app.post("/v1/recommendations/onboarding", response_model=RecommendationsResponse)
+async def recommendations_onboarding(
+    body: OnboardingRecommendationsRequest,
+    user_id: UUID = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+) -> RecommendationsResponse:
+    """Case 1: Sarvam-powered post-signup genre & language recommendations."""
+    user = await db.get(User, user_id)
+    if user is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    return await generate_onboarding_recommendations(
+        db=db,
+        user=user,
+        genres=body.genres,
+        limit=body.limit,
+    )
+
+
+@app.post("/v1/recommendations/next", response_model=RecommendationsResponse)
+async def recommendations_next(
+    body: NextRecommendationsRequest,
+    user_id: UUID = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+) -> RecommendationsResponse:
+    """Case 2: Sarvam-powered next-read recommendations grounded in completed book & taste."""
+    user = await db.get(User, user_id)
+    if user is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    return await generate_post_completion_recommendations(
+        db=db,
+        user=user,
+        completed_book_id=body.completed_book_id,
+        genres=body.genres,
+        limit=body.limit,
+    )

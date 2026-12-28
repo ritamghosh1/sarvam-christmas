@@ -13,6 +13,8 @@ import {
   fetchBookNotesApi,
   fetchBootstrap,
   fetchLeaderboardApi,
+  fetchNextRecommendationsApi,
+  fetchOnboardingRecommendationsApi,
   fetchTrackerMeApi,
   generateDraftApi,
   generateRecapApi,
@@ -39,6 +41,12 @@ import {
   translateTextApi,
   transliterateTextApi,
 } from './api';
+import {
+  RecommendedBook,
+  getOnboardingRecommendations,
+  getPostCompletionRecommendations,
+  paletteForTitle,
+} from './recommendations';
 import {
   getCachedRecapPath,
   saveRecapAudioBase64,
@@ -217,6 +225,23 @@ interface TheiaStoreValue {
   setPreferredGenres: (genres: string[]) => void;
   needsOnboarding: boolean;
   completeOnboarding: () => void;
+  fetchOnboardingRecommendations: (
+    genres: string[],
+    limit?: number
+  ) => Promise<{
+    items: RecommendedBook[];
+    basisSubtitle: string;
+    source: 'sarvam_ai' | 'fallback';
+  }>;
+  fetchNextRecommendations: (params?: {
+    completedBook?: Book | null;
+    genres?: string[];
+    limit?: number;
+  }) => Promise<{
+    items: RecommendedBook[];
+    basisSubtitle: string;
+    source: 'sarvam_ai' | 'fallback';
+  }>;
   lastIntake: IntakeTurnResult | null;
   submitIntakeTurn: (params: {
     text?: string;
@@ -393,8 +418,8 @@ export function TheiaStoreProvider({ children }: { children: React.ReactNode }) 
         setToken(res.access_token);
         setUserEmail(normalized);
         setProfile(mapProfile(res.user));
-        setNeedsOnboarding(true);
-        void writeLocalValue(ONBOARDING_STORAGE_KEY, '1');
+        setNeedsOnboarding(false);
+        void removeLocalValue(ONBOARDING_STORAGE_KEY);
         await hydrateWithToken(res.access_token);
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Sign-in failed';
@@ -773,6 +798,123 @@ export function TheiaStoreProvider({ children }: { children: React.ReactNode }) 
     [requireToken]
   );
 
+  const fetchOnboardingRecommendations = useCallback(
+    async (genres: string[], limit = 6) => {
+      const existingTitles = books.map((b) => b.title);
+      if (!token) {
+        return {
+          items: getOnboardingRecommendations(genres, existingTitles, limit),
+          basisSubtitle:
+            genres.length > 0
+              ? `Picked for your taste (${genres.slice(0, 3).join(', ')})`
+              : 'Opening picks for your shelf',
+          source: 'fallback' as const,
+        };
+      }
+      try {
+        const res = await fetchOnboardingRecommendationsApi(token, genres, limit);
+        const mapped: RecommendedBook[] = res.items.map((item) => ({
+          id: item.id,
+          title: item.title,
+          author: item.author,
+          genres: item.genres ?? [],
+          matchTag: item.match_tag || 'Picked for You',
+          reason: item.reason,
+          brief: item.brief || '',
+          coverUrl: item.cover_url ?? null,
+          coverPalette: paletteForTitle(item.title),
+        }));
+        if (mapped.length === 0) {
+          throw new Error('Empty recommendation list');
+        }
+        return {
+          items: mapped,
+          basisSubtitle: res.basis_subtitle,
+          source: res.source,
+        };
+      } catch {
+        return {
+          items: getOnboardingRecommendations(genres, existingTitles, limit),
+          basisSubtitle:
+            genres.length > 0
+              ? `Picked for your taste (${genres.slice(0, 3).join(', ')})`
+              : 'Opening picks for your shelf',
+          source: 'fallback' as const,
+        };
+      }
+    },
+    [token, books]
+  );
+
+  const fetchNextRecommendations = useCallback(
+    async (
+      params: {
+        completedBook?: Book | null;
+        genres?: string[];
+        limit?: number;
+      } = {}
+    ) => {
+      const limit = params.limit ?? 4;
+      const genres = params.genres ?? preferredGenres;
+      const existingTitles = books.map((b) => b.title);
+      const completed =
+        params.completedBook ??
+        books.find((b) => b.status === 'finished') ??
+        null;
+
+      if (!token) {
+        const items = completed
+          ? getPostCompletionRecommendations(completed, genres, existingTitles, limit)
+          : getOnboardingRecommendations(genres, existingTitles, limit);
+        return {
+          items,
+          basisSubtitle: completed
+            ? `Because you finished ${completed.shortTitle ?? completed.title}`
+            : 'Picked for your reading taste',
+          source: 'fallback' as const,
+        };
+      }
+      try {
+        const res = await fetchNextRecommendationsApi(token, {
+          completedBookId: completed?.id ?? null,
+          genres,
+          limit,
+        });
+        const mapped: RecommendedBook[] = res.items.map((item) => ({
+          id: item.id,
+          title: item.title,
+          author: item.author,
+          genres: item.genres ?? [],
+          matchTag: item.match_tag || 'Next Read',
+          reason: item.reason,
+          brief: item.brief || '',
+          coverUrl: item.cover_url ?? null,
+          coverPalette: paletteForTitle(item.title),
+        }));
+        if (mapped.length === 0) {
+          throw new Error('Empty recommendation list');
+        }
+        return {
+          items: mapped,
+          basisSubtitle: res.basis_subtitle,
+          source: res.source,
+        };
+      } catch {
+        const items = completed
+          ? getPostCompletionRecommendations(completed, genres, existingTitles, limit)
+          : getOnboardingRecommendations(genres, existingTitles, limit);
+        return {
+          items,
+          basisSubtitle: completed
+            ? `Because you finished ${completed.shortTitle ?? completed.title}`
+            : 'Picked for your reading taste',
+          source: 'fallback' as const,
+        };
+      }
+    },
+    [token, books, preferredGenres]
+  );
+
   const removeTrait = useCallback(
     async (traitId: string) => {
       const authToken = requireToken();
@@ -885,6 +1027,8 @@ export function TheiaStoreProvider({ children }: { children: React.ReactNode }) 
       setPreferredGenres,
       needsOnboarding,
       completeOnboarding,
+      fetchOnboardingRecommendations,
+      fetchNextRecommendations,
       lastIntake,
       submitIntakeTurn,
     }),
@@ -927,6 +1071,8 @@ export function TheiaStoreProvider({ children }: { children: React.ReactNode }) 
       setPreferredGenres,
       needsOnboarding,
       completeOnboarding,
+      fetchOnboardingRecommendations,
+      fetchNextRecommendations,
       lastIntake,
       submitIntakeTurn,
     ]

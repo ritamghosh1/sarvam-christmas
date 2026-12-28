@@ -665,11 +665,28 @@ async def translate_text(
         raise ValueError("Cannot translate empty text")
 
     src = source_language_code.strip() if source_language_code else "auto"
-    if src == "unknown":
-        src = "auto"
+    if src in ("", "auto", "unknown"):
+        try:
+            lid = await identify_language(cleaned)
+            detected_src = (lid.get("language_code") or "").strip()
+            src = (
+                detected_src
+                if detected_src in SARVAM_LANGUAGES and detected_src != "unknown"
+                else "en-IN"
+            )
+        except Exception as exc:  # noqa: BLE001 - fall back cleanly to en-IN
+            logger.debug("identify_language fallback in translate_text: %s", exc)
+            src = "en-IN"
     tgt = target_language_code.strip() if target_language_code else "hi-IN"
     if tgt not in SARVAM_LANGUAGES or tgt == "unknown":
         raise ValueError(f"Unsupported target language: {target_language_code}")
+    if src == tgt:
+        return {
+            "translated_text": cleaned,
+            "source_language_code": src,
+            "target_language_code": tgt,
+            "model": MODELS["translate"],
+        }
 
     started = time.perf_counter()
     with start_span(
@@ -716,8 +733,18 @@ async def transliterate_text(
         raise ValueError("Cannot transliterate empty text")
 
     src = source_language_code.strip() if source_language_code else "auto"
-    if src == "unknown":
-        src = "auto"
+    if src in ("", "auto", "unknown"):
+        try:
+            lid = await identify_language(cleaned)
+            detected_src = (lid.get("language_code") or "").strip()
+            src = (
+                detected_src
+                if detected_src in SARVAM_LANGUAGES and detected_src != "unknown"
+                else "en-IN"
+            )
+        except Exception as exc:  # noqa: BLE001 - fall back cleanly to en-IN
+            logger.debug("identify_language fallback in transliterate_text: %s", exc)
+            src = "en-IN"
     tgt = target_language_code.strip() if target_language_code else "hi-IN"
     if tgt not in TTS_SUPPORTED_LANGUAGES:
         raise ValueError(f"Transliteration not supported for language: {target_language_code}")

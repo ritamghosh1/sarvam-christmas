@@ -1,0 +1,692 @@
+/* Web-only editorial micro-animations, pointer FX & luxury motion (Sanzo Wada #156) */
+
+@keyframes theia-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes theia-fade-in-scale {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes theia-word-up {
+  from {
+    opacity: 0;
+    transform: translateY(22px) rotate(1.2deg);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) rotate(0deg);
+  }
+}
+
+@keyframes theia-breathe {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.92;
+  }
+  50% {
+    transform: scale(1.045);
+    opacity: 1;
+  }
+}
+
+@keyframes theia-orb-drift-a {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.42;
+  }
+  33% {
+    transform: translate3d(-38px, 32px, 0) scale(1.14);
+    opacity: 0.56;
+  }
+  66% {
+    transform: translate3d(22px, -24px, 0) scale(0.96);
+    opacity: 0.36;
+  }
+}
+
+@keyframes theia-orb-drift-b {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.34;
+  }
+  40% {
+    transform: translate3d(44px, -30px, 0) scale(1.16);
+    opacity: 0.50;
+  }
+  75% {
+    transform: translate3d(-24px, 22px, 0) scale(0.94);
+    opacity: 0.30;
+  }
+}
+
+@keyframes theia-glyph-float {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) rotate(-3deg);
+  }
+  50% {
+    transform: translate3d(0, -18px, 0) rotate(3deg);
+  }
+}
+
+@keyframes theia-mote-rise {
+  0% {
+    transform: translate3d(0, 18px, 0) scale(0.6);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.65;
+  }
+  80% {
+    opacity: 0.45;
+  }
+  100% {
+    transform: translate3d(16px, -110px, 0) scale(1.15);
+    opacity: 0;
+  }
+}
+
+@keyframes theia-card-float {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -7px, 0);
+  }
+}
+
+@keyframes theia-wave-bar {
+  0%, 100% {
+    transform: scaleY(0.28);
+    opacity: 0.7;
+  }
+  50% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+@keyframes theia-ring-pulse {
+  0% {
+    transform: scale(0.92);
+    opacity: 0.7;
+  }
+  70% {
+    transform: scale(1.48);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.48);
+    opacity: 0;
+  }
+}
+
+@keyframes theia-mic-aura {
+  0% {
+    box-shadow: 0 0 0 0 rgba(194, 75, 39, 0.42), 0 8px 20px rgba(194, 75, 39, 0.22);
+  }
+  70% {
+    box-shadow: 0 0 0 11px rgba(194, 75, 39, 0), 0 10px 24px rgba(194, 75, 39, 0.28);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(194, 75, 39, 0), 0 8px 20px rgba(194, 75, 39, 0.22);
+  }
+}
+
+@keyframes theia-dot-ping {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.42);
+    opacity: 0.5;
+  }
+}
+
+@keyframes theia-line-draw {
+  from {
+    transform: scaleX(0);
+    opacity: 0.3;
+  }
+  to {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+}
+
+@keyframes theia-cta-shimmer {
+  0% {
+    background-position: -180% 0;
+  }
+  100% {
+    background-position: 220% 0;
+  }
+}
+
+@keyframes theia-slide-progress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes theia-marquee {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+@keyframes theia-ripple {
+  0% {
+    width: 10px;
+    height: 10px;
+    opacity: 0.72;
+    transform: translate(-50%, -50%) scale(0.6);
+  }
+  100% {
+    width: 82px;
+    height: 82px;
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.15);
+  }
+}
+
+@keyframes theia-shake {
+  0%, 100% { transform: translateX(0); }
+  18% { transform: translateX(-7px); }
+  36% { transform: translateX(6px); }
+  54% { transform: translateX(-4px); }
+  72% { transform: translateX(3px); }
+  90% { transform: translateX(-1px); }
+}
+
+/* ---------- Mouse Pointer Aura, Ring & Click Ripple ---------- */
+.theia-cursor-ring {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 30px;
+  height: 30px;
+  border-radius: 9999px;
+  border: 1.5px solid rgba(212, 161, 72, 0.72);
+  background: rgba(194, 75, 39, 0.04);
+  pointer-events: none;
+  z-index: 9999;
+  opacity: 0;
+  transition:
+    width 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 180ms ease,
+    background-color 180ms ease,
+    opacity 220ms ease;
+  will-change: transform;
+}
+
+.theia-cursor-ring.is-visible {
+  opacity: 1;
+}
+
+.theia-cursor-ring.is-hovering {
+  width: 48px;
+  height: 48px;
+  border-color: rgba(194, 75, 39, 0.88);
+  background: rgba(212, 161, 72, 0.14);
+}
+
+.theia-cursor-ring.is-pressed {
+  width: 24px;
+  height: 24px;
+  border-color: #B84E1E;
+  background: rgba(194, 75, 39, 0.22);
+}
+
+.theia-cursor-aura {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 260px;
+  height: 260px;
+  border-radius: 9999px;
+  background: radial-gradient(
+    circle,
+    rgba(212, 161, 72, 0.14) 0%,
+    rgba(194, 75, 39, 0.06) 42%,
+    rgba(24, 56, 52, 0) 72%
+  );
+  pointer-events: none;
+  z-index: 9998;
+  opacity: 0;
+  transition: opacity 320ms ease;
+  will-change: transform;
+}
+
+.theia-cursor-aura.is-visible {
+  opacity: 1;
+}
+
+.web-click-ripple {
+  position: fixed;
+  border-radius: 9999px;
+  border: 1.5px solid rgba(194, 75, 39, 0.65);
+  background: radial-gradient(circle, rgba(212, 161, 72, 0.26) 0%, transparent 70%);
+  pointer-events: none;
+  z-index: 9997;
+  animation: theia-ripple 540ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* ---------- Card Spotlight, 3D Tilt & Magnetic Pull ---------- */
+.web-spotlight {
+  position: relative;
+  overflow: hidden;
+}
+
+.web-spotlight::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 240ms ease;
+  background: radial-gradient(
+    280px circle at var(--mx, 50%) var(--my, 50%),
+    rgba(212, 161, 72, 0.16),
+    rgba(194, 75, 39, 0.05) 42%,
+    transparent 68%
+  );
+  z-index: 1;
+}
+
+.web-spotlight:hover::after {
+  opacity: 1;
+}
+
+.web-tilt-card {
+  transform: perspective(950px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(var(--lift, 0px));
+  transition:
+    transform 190ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 180ms ease;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.web-magnetic {
+  transform: translate3d(var(--mag-x, 0px), var(--mag-y, 0px), 0);
+  transition:
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 180ms ease,
+    filter 160ms ease;
+  will-change: transform;
+}
+
+.web-parallax-slow {
+  transform: translate3d(calc(var(--px, 0) * -18px), calc(var(--py, 0) * -14px), 0);
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.web-parallax-fast {
+  transform: translate3d(calc(var(--px, 0) * 24px), calc(var(--py, 0) * 18px), 0);
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+/* ---------- Kinetic Typography, Motes, Marquee & Progress ---------- */
+.web-word-reveal {
+  display: inline-block;
+  animation: theia-word-up 560ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.web-mote {
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  border-radius: 9999px;
+  pointer-events: none;
+  animation: theia-mote-rise 9s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.web-marquee {
+  overflow: hidden;
+  width: 100%;
+  mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent);
+}
+
+.web-marquee-track {
+  display: flex;
+  flex-direction: row;
+  width: max-content;
+  gap: 24px;
+  animation: theia-marquee 28s linear infinite;
+  will-change: transform;
+}
+
+.web-marquee:hover .web-marquee-track {
+  animation-play-state: paused;
+}
+
+.web-progress-fill {
+  transform-origin: left center;
+  animation: theia-slide-progress 4500ms linear forwards;
+}
+
+.web-mic-aura {
+  animation: theia-mic-aura 2.4s ease-out infinite;
+}
+
+.web-book-lift {
+  transition:
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.web-book-lift:hover {
+  transform: translateY(-4px) rotate(-1.2deg) scale(1.03);
+  box-shadow: 0 14px 26px rgba(18, 43, 40, 0.20);
+}
+
+.web-nav-active-bar {
+  position: absolute;
+  left: -2px;
+  top: 7px;
+  bottom: 7px;
+  width: 3.5px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #DEAD55 0%, #B84E1E 100%);
+  box-shadow: 0 0 10px rgba(212, 161, 72, 0.65);
+}
+
+/* ---------- Core Entrances & Interactive Controls ---------- */
+.web-fade-in {
+  animation: theia-fade-up 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.web-fade-scale {
+  animation: theia-fade-in-scale 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.web-stagger-1 {
+  animation: theia-fade-up 520ms cubic-bezier(0.22, 1, 0.36, 1) 60ms both;
+}
+
+.web-stagger-2 {
+  animation: theia-fade-up 540ms cubic-bezier(0.22, 1, 0.36, 1) 140ms both;
+}
+
+.web-stagger-3 {
+  animation: theia-fade-up 560ms cubic-bezier(0.22, 1, 0.36, 1) 220ms both;
+}
+
+.web-stagger-4 {
+  animation: theia-fade-up 580ms cubic-bezier(0.22, 1, 0.36, 1) 300ms both;
+}
+
+.web-stagger-5 {
+  animation: theia-fade-up 600ms cubic-bezier(0.22, 1, 0.36, 1) 380ms both;
+}
+
+.web-orb-a {
+  animation: theia-orb-drift-a 16s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.web-orb-b {
+  animation: theia-orb-drift-b 20s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.web-glyph-float-a {
+  animation: theia-glyph-float 10s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.web-glyph-float-b {
+  animation: theia-glyph-float 13s ease-in-out 1.8s infinite;
+  will-change: transform, opacity;
+}
+
+.web-glyph-float-c {
+  animation: theia-glyph-float 11.5s ease-in-out 3.2s infinite;
+  will-change: transform, opacity;
+}
+
+.web-card-float {
+  animation: theia-card-float 6.2s ease-in-out infinite;
+  will-change: transform;
+}
+
+.web-card-float:hover {
+  animation-play-state: paused;
+}
+
+.web-ring-pulse {
+  animation: theia-ring-pulse 2.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.web-dot-ping {
+  animation: theia-dot-ping 1.6s ease-in-out infinite;
+}
+
+.web-line-draw {
+  transform-origin: left center;
+  animation: theia-line-draw 720ms cubic-bezier(0.22, 1, 0.36, 1) 180ms both;
+}
+
+.web-wave-bar {
+  transform-origin: center center;
+  animation: theia-wave-bar 1.25s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.web-shake {
+  animation: theia-shake 380ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+.web-card-hover {
+  transition:
+    transform 210ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 210ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 170ms ease,
+    background-color 170ms ease;
+}
+
+.web-card-hover:hover {
+  transform: translateY(-2.5px);
+  box-shadow: 0 16px 34px rgba(24, 56, 52, 0.11), 0 3px 8px rgba(24, 56, 52, 0.05);
+  border-color: rgba(24, 56, 52, 0.34);
+}
+
+.web-btn {
+  transition:
+    transform 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 150ms ease,
+    box-shadow 180ms ease,
+    background-color 160ms ease,
+    border-color 160ms ease;
+  cursor: pointer;
+}
+
+.web-btn:hover {
+  transform: translateY(-1.5px);
+  filter: brightness(0.98);
+}
+
+.web-btn:active {
+  transform: scale(0.975);
+}
+
+.web-cta-shimmer {
+  position: relative;
+  overflow: hidden;
+  background-image: linear-gradient(
+    115deg,
+    #005552 0%,
+    #005552 36%,
+    #265650 48%,
+    #316961 52%,
+    #005552 64%,
+    #005552 100%
+  );
+  background-size: 260% 100%;
+  animation: theia-cta-shimmer 4.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  box-shadow: 0 8px 22px rgba(24, 56, 52, 0.22);
+}
+
+.web-cta-shimmer:hover {
+  transform: translateY(-1.5px);
+  box-shadow: 0 12px 28px rgba(24, 56, 52, 0.32);
+}
+
+.web-input-shell {
+  transition:
+    border-color 180ms ease,
+    box-shadow 180ms ease,
+    background-color 180ms ease;
+}
+
+.web-input-shell:focus-within {
+  border-color: #005552 !important;
+  background-color: #FFFDF9 !important;
+  box-shadow: 0 0 0 3.5px rgba(24, 56, 52, 0.12), 0 4px 12px rgba(24, 56, 52, 0.06);
+}
+
+.web-nav-pill {
+  position: relative;
+  transition:
+    transform 170ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 170ms ease,
+    border-color 170ms ease,
+    color 160ms ease;
+  cursor: pointer;
+}
+
+.web-nav-pill:hover {
+  transform: translateX(4px);
+}
+
+.web-filter-pill {
+  transition:
+    transform 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 160ms ease,
+    border-color 160ms ease,
+    box-shadow 160ms ease;
+  cursor: pointer;
+}
+
+.web-filter-pill:hover {
+  transform: translateY(-1.5px);
+  box-shadow: 0 6px 14px rgba(24, 56, 52, 0.10);
+}
+
+.web-btn:focus-visible,
+[role="button"]:focus-visible,
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid #005552;
+  outline-offset: 2px;
+}
+
+.web-breathe {
+  animation: theia-breathe 2.6s ease-in-out infinite;
+}
+
+/* Refined editorial scrollbars on desktop web */
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: rgba(26, 36, 34, 0.18);
+  border-radius: 9999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: rgba(24, 56, 52, 0.36);
+}
+
+@media (pointer: coarse) {
+  .theia-cursor-ring,
+  .theia-cursor-aura,
+  .web-click-ripple {
+    display: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .theia-cursor-ring,
+  .theia-cursor-aura,
+  .web-click-ripple {
+    display: none !important;
+  }
+  .web-fade-in,
+  .web-fade-scale,
+  .web-word-reveal,
+  .web-stagger-1,
+  .web-stagger-2,
+  .web-stagger-3,
+  .web-stagger-4,
+  .web-stagger-5,
+  .web-orb-a,
+  .web-orb-b,
+  .web-glyph-float-a,
+  .web-glyph-float-b,
+  .web-glyph-float-c,
+  .web-mote,
+  .web-card-float,
+  .web-ring-pulse,
+  .web-mic-aura,
+  .web-dot-ping,
+  .web-line-draw,
+  .web-wave-bar,
+  .web-shake,
+  .web-cta-shimmer,
+  .web-progress-fill,
+  .web-marquee-track,
+  .web-breathe {
+    animation: none !important;
+  }
+  .web-card-hover,
+  .web-tilt-card,
+  .web-magnetic,
+  .web-book-lift,
+  .web-parallax-slow,
+  .web-parallax-fast,
+  .web-btn,
+  .web-nav-pill,
+  .web-filter-pill,
+  .web-input-shell {
+    transition: none !important;
+    transform: none !important;
+  }
+  .web-spotlight::after {
+    display: none !important;
+  }
+}

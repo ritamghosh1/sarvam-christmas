@@ -184,9 +184,9 @@ export default function SelectBookScreen() {
                   }`}
                 >
                   {adding ? (
-                    <ActivityIndicator color="#FFFCF6" size="small" />
+                    <ActivityIndicator color="#FFFDF9" size="small" />
                   ) : (
-                    <Plus size={18} color="#FFFCF6" strokeWidth={2.2} />
+                    <Plus size={18} color="#FFFDF9" strokeWidth={2.2} />
                   )}
                 </Pressable>
               </View>

@@ -334,3 +334,32 @@ class IdentifyLanguageRequest(BaseModel):
 class IdentifyLanguageResponse(BaseModel):
     language_code: str | None = None
     script_code: str | None = None
+
+
+class RecommendationItemOut(BaseModel):
+    id: str
+    title: str
+    author: str
+    genres: list[str] = Field(default_factory=list)
+    match_tag: str = "Picked for You"
+    reason: str
+    brief: str = ""
+    cover_url: str | None = None
+
+
+class OnboardingRecommendationsRequest(BaseModel):
+    genres: list[str] = Field(default_factory=list, max_length=12)
+    limit: int = Field(default=6, ge=1, le=8)
+
+
+class NextRecommendationsRequest(BaseModel):
+    completed_book_id: UUID | None = None
+    genres: list[str] = Field(default_factory=list, max_length=12)
+    limit: int = Field(default=4, ge=1, le=6)
+
+
+class RecommendationsResponse(BaseModel):
+    case: Literal["onboarding", "post_completion"]
+    basis_subtitle: str
+    source: Literal["sarvam_ai", "fallback"] = "sarvam_ai"
+    items: list[RecommendationItemOut] = Field(default_factory=list)

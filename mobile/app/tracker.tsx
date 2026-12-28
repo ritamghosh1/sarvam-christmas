@@ -56,18 +56,6 @@ const SCORING_RULES = [
     detail: 'Per voice/text thought or reading session of 5+ minutes.',
     tone: 'primary' as const,
   },
-  {
-    pts: '+4 / post',
-    title: 'Social share',
-    detail: 'Share to X/Twitter, Letterboxd, or LinkedIn (up to 5/day IST).',
-    tone: 'terracotta' as const,
-  },
-  {
-    pts: '+2 / lang',
-    title: 'Indian languages',
-    detail: 'Each unique Indian language used in voice or translate (up to 10).',
-    tone: 'secondary' as const,
-  },
 ];
 
 const SARVAM_PRODUCTS = [
@@ -196,41 +184,49 @@ export default function TrackerLeaderboardScreen() {
         </View>
 
         {/* Segmented Tabs */}
-        <View className="flex-row bg-surface-2 p-1 rounded-xl border border-line">
-          <EditorialPress
+        <View className="flex-row bg-surface-2 p-1 rounded-xl border border-line gap-1">
+          <Pressable
             onPress={() => setTab('tracker')}
-            className={`py-2.5 px-2 rounded-lg flex-row items-center justify-center gap-1.5 min-w-0 ${
-              tab === 'tracker' ? 'bg-surface border border-line' : ''
+            accessibilityRole="tab"
+            accessibilityState={{ selected: tab === 'tracker' }}
+            style={{ flex: 1 }}
+            className={`web-filter-pill py-2.5 px-3 rounded-lg flex-row items-center justify-center gap-2 border ${
+              tab === 'tracker'
+                ? 'bg-primary border-primary'
+                : 'bg-transparent border-transparent'
             }`}
-            style={{ flex: 1, minWidth: 0 }}
           >
-            <Flame size={15} color={tab === 'tracker' ? '#B84E1E' : '#67635C'} />
+            <Flame size={15} color={tab === 'tracker' ? '#DEAD55' : '#67635C'} />
             <Text
               numberOfLines={1}
               className={`font-label text-label-md ${
-                tab === 'tracker' ? 'text-ink' : 'text-ink-2'
+                tab === 'tracker' ? 'text-on-primary' : 'text-ink-2'
               }`}
             >
               My Tracker
             </Text>
-          </EditorialPress>
-          <EditorialPress
+          </Pressable>
+          <Pressable
             onPress={() => setTab('leaderboard')}
-            className={`py-2.5 px-2 rounded-lg flex-row items-center justify-center gap-1.5 min-w-0 ${
-              tab === 'leaderboard' ? 'bg-surface border border-line' : ''
+            accessibilityRole="tab"
+            accessibilityState={{ selected: tab === 'leaderboard' }}
+            style={{ flex: 1 }}
+            className={`web-filter-pill py-2.5 px-3 rounded-lg flex-row items-center justify-center gap-2 border ${
+              tab === 'leaderboard'
+                ? 'bg-primary border-primary'
+                : 'bg-transparent border-transparent'
             }`}
-            style={{ flex: 1, minWidth: 0 }}
           >
-            <Trophy size={15} color={tab === 'leaderboard' ? '#005552' : '#67635C'} />
+            <Trophy size={15} color={tab === 'leaderboard' ? '#DEAD55' : '#67635C'} />
             <Text
               numberOfLines={1}
               className={`font-label text-label-md ${
-                tab === 'leaderboard' ? 'text-ink' : 'text-ink-2'
+                tab === 'leaderboard' ? 'text-on-primary' : 'text-ink-2'
               }`}
             >
               Leaderboard
             </Text>
-          </EditorialPress>
+          </Pressable>
         </View>
 
         {tab === 'tracker' ? (
@@ -238,7 +234,7 @@ export default function TrackerLeaderboardScreen() {
             {/* Hero Streak & Daily Goal Card */}
             <StaggeredEntrance delay={0}>
               <View
-                className="bg-inverse rounded-xl p-gutter-xl gap-gutter-md"
+                className="web-spotlight web-card-hover bg-inverse rounded-xl p-gutter-xl gap-gutter-md"
                 style={{
                   shadowColor: '#172726',
                   shadowOpacity: 0.14,

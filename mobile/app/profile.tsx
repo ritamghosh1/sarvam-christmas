@@ -461,7 +461,7 @@ export default function ProfileScreen() {
           }`}
         >
           {saving ? (
-            <ActivityIndicator color="#FFFCF6" />
+            <ActivityIndicator color="#FFFDF9" />
           ) : (
             <Text className="font-label text-label-lg text-on-primary">
               Save Profile &amp; Voice

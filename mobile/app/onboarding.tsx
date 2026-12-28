@@ -7,7 +7,7 @@ import {
   Plus,
   Sparkles,
 } from 'lucide-react-native';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -18,6 +18,11 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BookCover } from '../components/BookCover';
 import { LanguagePickerModal } from '../components/LanguagePicker';
+import {
+  AnimatedProgressBar,
+  StaggeredEntrance,
+} from '../components/Motion';
+import { RecommendedBookDetailModal } from '../components/RecommendedBookDetailModal';
 import {
   GENRE_OPTIONS,
   RecommendedBook,
@@ -60,6 +65,7 @@ export default function OnboardingScreen() {
     setPreferredGenres,
     completeOnboarding,
     submitIntakeTurn,
+    fetchOnboardingRecommendations,
     books,
   } = useTheiaStore();
 
@@ -75,6 +81,10 @@ export default function OnboardingScreen() {
   const [addingId, setAddingId] = useState<string | null>(null);
   const [addedIds, setAddedIds] = useState<Record<string, boolean>>({});
   const [actionError, setActionError] = useState<string | null>(null);
+  const [liveRecs, setLiveRecs] = useState<RecommendedBook[] | null>(null);
+  const [recSource, setRecSource] = useState<'sarvam_ai' | 'fallback'>('sarvam_ai');
+  const [loadingRecs, setLoadingRecs] = useState(false);
+  const [selectedRecBook, setSelectedRecBook] = useState<RecommendedBook | null>(null);
 
   const primaryLangOptions = useMemo(
     () => PRIMARY_LANG_CODES.map((code) => getLanguageOption(code)),
@@ -84,10 +94,31 @@ export default function OnboardingScreen() {
   const isCustomLang = !PRIMARY_LANG_CODES.includes(selectedLang);
 
   const existingTitles = useMemo(() => books.map((b) => b.title), [books]);
-  const recommendations = useMemo(
+  const fallbackRecommendations = useMemo(
     () => getOnboardingRecommendations(selectedGenres, existingTitles, 6),
     [selectedGenres, existingTitles]
   );
+
+  useEffect(() => {
+    if (step !== 3) return;
+    let cancelled = false;
+    setLoadingRecs(true);
+    void fetchOnboardingRecommendations(selectedGenres, 6)
+      .then((res) => {
+        if (!cancelled) {
+          setLiveRecs(res.items);
+          setRecSource(res.source);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingRecs(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [step, selectedGenres, fetchOnboardingRecommendations]);
+
+  const recommendations = liveRecs ?? (loadingRecs ? [] : fallbackRecommendations);
 
   const toggleGenre = (id: string) => {
     setSelectedGenres((prev) =>
@@ -219,11 +250,18 @@ export default function OnboardingScreen() {
             );
           })}
         </View>
+
+        <AnimatedProgressBar
+          progress={step / 3}
+          trackColor="#F2ECE1"
+          fillColor="#005552"
+          height={5}
+        />
       </View>
 
       {/* Step 1: Preferred AI Response Language */}
       {step === 1 && (
-        <View className="gap-5">
+        <StaggeredEntrance key="onboard-step-1" offsetY={12} className="gap-5">
           <View className="gap-1.5">
             <Text className="font-headline text-display-lg-mobile text-ink leading-[34px]">
               Which language should Theia speak with you?
@@ -241,7 +279,7 @@ export default function OnboardingScreen() {
                   key={opt.code}
                   onPress={() => setSelectedLang(opt.code)}
                   style={{ width: isDesktopWeb ? '18.2%' : '48%' }}
-                  className={`p-3.5 rounded-lg border gap-1.5 ${
+                  className={`web-spotlight web-tilt-card web-card-hover web-btn p-3.5 rounded-lg border gap-1.5 ${
                     selected
                       ? 'bg-primary border-primary'
                       : 'bg-background border-line active:bg-surface-2'
@@ -305,26 +343,26 @@ export default function OnboardingScreen() {
             <Pressable
               onPress={() => void handleContinueFromLanguage()}
               disabled={savingLang}
-              className="flex-row items-center gap-2 px-6 py-3.5 rounded-md bg-primary active:opacity-90"
+              className="web-btn web-magnetic web-cta-shimmer flex-row items-center gap-2 px-6 py-3.5 rounded-md bg-primary active:opacity-90"
             >
               {savingLang ? (
-                <ActivityIndicator color="#FFFCF6" size="small" />
+                <ActivityIndicator color="#FFFDF9" size="small" />
               ) : (
                 <>
                   <Text className="font-label text-label-lg text-on-primary">
                     Continue
                   </Text>
-                  <ArrowRight size={16} color="#FFFCF6" strokeWidth={2.2} />
+                  <ArrowRight size={16} color="#FFFDF9" strokeWidth={2.2} />
                 </>
               )}
             </Pressable>
           </View>
-        </View>
+        </StaggeredEntrance>
       )}
 
       {/* Step 2: Favorite Reading Genres */}
       {step === 2 && (
-        <View className="gap-5">
+        <StaggeredEntrance key="onboard-step-2" offsetY={12} className="gap-5">
           <View className="flex-row items-start justify-between gap-3">
             <View className="gap-1.5 flex-1 min-w-0">
               <Text className="font-headline text-display-lg-mobile text-ink leading-[34px]">
@@ -349,7 +387,7 @@ export default function OnboardingScreen() {
                   key={genre.id}
                   onPress={() => toggleGenre(genre.id)}
                   style={{ width: isDesktopWeb ? '31.8%' : '48%' }}
-                  className={`p-3.5 rounded-lg border gap-1 ${
+                  className={`web-spotlight web-tilt-card web-card-hover web-btn p-3.5 rounded-lg border gap-1 ${
                     selected
                       ? 'bg-primary border-primary'
                       : 'bg-background border-line active:bg-surface-2'
@@ -394,28 +432,32 @@ export default function OnboardingScreen() {
 
             <Pressable
               onPress={handleContinueFromGenres}
-              className={`flex-row items-center gap-2 py-3.5 rounded-md bg-primary active:opacity-90 ${
+              className={`web-btn web-magnetic web-cta-shimmer flex-row items-center gap-2 py-3.5 rounded-md bg-primary active:opacity-90 ${
                 isDesktopWeb ? 'px-6' : 'px-4'
               }`}
             >
               <Text className="font-label text-label-lg text-on-primary">
                 See Recommendations
               </Text>
-              <ArrowRight size={16} color="#FFFCF6" strokeWidth={2.2} />
+              <ArrowRight size={16} color="#FFFDF9" strokeWidth={2.2} />
             </Pressable>
           </View>
-        </View>
+        </StaggeredEntrance>
       )}
 
       {/* Step 3: Case 1 Book Recommendations UI */}
       {step === 3 && (
-        <View className="gap-5">
+        <StaggeredEntrance key="onboard-step-3" offsetY={12} className="gap-5">
           <View className="gap-2">
             <View className="flex-row items-center gap-2 flex-wrap">
-              <View className="flex-row items-center gap-1 px-2.5 py-1 rounded-full bg-terracotta-soft border border-terracotta/25">
-                <Sparkles size={11} color="#B84E1E" />
-                <Text className="font-mono-bold text-[10px] tracking-[0.5px] text-on-terracotta-soft uppercase">
-                  Genre Recommendations · Preview UI
+              <View className="flex-row items-center gap-1 px-2.5 py-1 rounded-full bg-primary-soft border border-primary/25">
+                <Sparkles size={11} color="#005552" />
+                <Text className="font-mono-bold text-[10px] tracking-[0.5px] text-on-primary-soft uppercase">
+                  {loadingRecs
+                    ? 'Curating with Sarvam AI...'
+                    : recSource === 'sarvam_ai'
+                    ? 'Sarvam AI Recommendations'
+                    : 'Genre Recommendations'}
                 </Text>
               </View>
             </View>
@@ -435,15 +477,27 @@ export default function OnboardingScreen() {
             </View>
           )}
 
+          {loadingRecs && liveRecs === null ? (
+            <View className="bg-background border border-line rounded-xl py-12 px-6 items-center justify-center gap-3">
+              <ActivityIndicator size="small" color="#005552" />
+              <Text className="font-headline text-title-md text-ink">
+                Finding your recommendations...
+              </Text>
+              <Text className="font-body text-body-sm text-muted text-center">
+                Curating books from your chosen genres and language with Sarvam AI.
+              </Text>
+            </View>
+          ) : (
           <View className="flex-row flex-wrap gap-3">
             {recommendations.map((rec) => {
               const isAdded = Boolean(addedIds[rec.id]);
               const isAdding = addingId === rec.id;
               return (
-                <View
+                <Pressable
                   key={rec.id}
+                  onPress={() => setSelectedRecBook(rec)}
                   style={{ width: isDesktopWeb ? '48.8%' : '100%' }}
-                  className="bg-background border border-line rounded-lg p-3.5 flex-row gap-3.5 items-start"
+                  className="bg-background border border-line rounded-lg p-3.5 flex-row gap-3.5 items-start active:bg-surface-2 web-card-hover"
                 >
                   <BookCover
                     book={recommendedToBookStub(rec)}
@@ -476,11 +530,14 @@ export default function OnboardingScreen() {
                     >
                       {rec.reason}
                     </Text>
-                    <View className="pt-1">
+                    <View className="pt-1 flex-row items-center justify-between gap-2">
                       <Pressable
-                        onPress={() => void handleAddBook(rec)}
+                        onPress={(e) => {
+                          e.stopPropagation();
+                          void handleAddBook(rec);
+                        }}
                         disabled={isAdded || isAdding}
-                        className={`self-start flex-row items-center gap-1.5 px-3 py-1.5 rounded-md border ${
+                        className={`flex-row items-center gap-1.5 px-3 py-1.5 rounded-md border ${
                           isAdded
                             ? 'bg-success-soft border-success/30'
                             : 'bg-surface border-line active:bg-primary-soft'
@@ -504,12 +561,16 @@ export default function OnboardingScreen() {
                           </>
                         )}
                       </Pressable>
+                      <Text className="font-mono text-[10px] text-primary">
+                        Details →
+                      </Text>
                     </View>
                   </View>
-                </View>
+                </Pressable>
               );
             })}
           </View>
+          )}
 
           <View className="flex-row flex-wrap items-center justify-between pt-2 border-t border-line gap-3">
             <Pressable
@@ -522,17 +583,17 @@ export default function OnboardingScreen() {
 
             <Pressable
               onPress={handleFinish}
-              className={`flex-row items-center gap-2 py-3.5 rounded-md bg-inverse active:opacity-90 ${
+              className={`web-btn web-magnetic web-cta-shimmer flex-row items-center gap-2 py-3.5 rounded-md bg-inverse active:opacity-90 ${
                 isDesktopWeb ? 'px-6' : 'px-4'
               }`}
             >
               <Text className="font-label text-label-lg text-on-inverse">
                 Enter My Reading Desk
               </Text>
-              <ArrowRight size={16} color="#FFFCF6" strokeWidth={2.2} />
+              <ArrowRight size={16} color="#FFFDF9" strokeWidth={2.2} />
             </Pressable>
           </View>
-        </View>
+        </StaggeredEntrance>
       )}
     </View>
   );
@@ -573,6 +634,14 @@ export default function OnboardingScreen() {
         onClose={() => setLangModalVisible(false)}
         title="All Sarvam Languages"
         subtitle="Pick the language Theia listens for and responds in."
+      />
+      <RecommendedBookDetailModal
+        book={selectedRecBook}
+        visible={Boolean(selectedRecBook)}
+        isAdding={selectedRecBook ? addingId === selectedRecBook.id : false}
+        isAdded={selectedRecBook ? Boolean(addedIds[selectedRecBook.id]) : false}
+        onClose={() => setSelectedRecBook(null)}
+        onStartReading={handleAddBook}
       />
     </SafeAreaView>
   );

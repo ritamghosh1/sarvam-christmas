@@ -7,7 +7,7 @@ import {
   Sparkles,
   X,
 } from 'lucide-react-native';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -19,8 +19,10 @@ import { AppShell } from '../components/AppShell';
 import { BackButton, HomeButton } from '../components/BackButton';
 import { MonoBadge } from '../components/Badges';
 import { BookCover } from '../components/BookCover';
+import { StaggeredEntrance } from '../components/Motion';
 import { PostCompletionRecModal } from '../components/PostCompletionRecModal';
 import { ProfileButton } from '../components/ProfileButton';
+import { RecommendedBookDetailModal } from '../components/RecommendedBookDetailModal';
 import {
   RecommendedBook,
   getPostCompletionRecommendations,
@@ -43,6 +45,7 @@ export default function ShelfScreen() {
     setActiveBookId,
     updateBook,
     submitIntakeTurn,
+    fetchNextRecommendations,
     preferredGenres,
     userEmail,
     signOut,
@@ -55,6 +58,10 @@ export default function ShelfScreen() {
   );
   const [addingRecId, setAddingRecId] = useState<string | null>(null);
   const [addedRecIds, setAddedRecIds] = useState<Record<string, boolean>>({});
+  const [liveNextReads, setLiveNextReads] = useState<RecommendedBook[] | null>(null);
+  const [nextReadsSource, setNextReadsSource] = useState<'sarvam_ai' | 'fallback'>('sarvam_ai');
+  const [loadingNextReads, setLoadingNextReads] = useState(false);
+  const [selectedRecBook, setSelectedRecBook] = useState<RecommendedBook | null>(null);
 
   const currentlyReading = useMemo(
     () => books.filter((b) => b.status === 'reading'),
@@ -66,7 +73,7 @@ export default function ShelfScreen() {
   );
   const latestFinished = finishedBooks[0] ?? null;
 
-  const nextReads = useMemo(() => {
+  const fallbackNextReads = useMemo(() => {
     if (!latestFinished) return [];
     const existing = books.map((b) => b.title);
     return getPostCompletionRecommendations(
@@ -76,6 +83,31 @@ export default function ShelfScreen() {
       4
     );
   }, [latestFinished, preferredGenres, books]);
+
+  useEffect(() => {
+    if (!latestFinished) return;
+    let cancelled = false;
+    setLoadingNextReads(true);
+    void fetchNextRecommendations({
+      completedBook: latestFinished,
+      genres: preferredGenres,
+      limit: 4,
+    })
+      .then((res) => {
+        if (!cancelled) {
+          setLiveNextReads(res.items);
+          setNextReadsSource(res.source);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingNextReads(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [latestFinished, preferredGenres, fetchNextRecommendations]);
+
+  const nextReads = liveNextReads ?? (loadingNextReads ? [] : fallbackNextReads);
 
   const handleMarkFinished = async (book: Book) => {
     if (finishingId) return;
@@ -150,7 +182,7 @@ export default function ShelfScreen() {
         >
           <Pressable
             onPress={() => setTab('shelf')}
-            className={`flex-1 py-gutter-md items-center ${
+            className={`web-filter-pill flex-1 py-gutter-md items-center ${
               tab === 'shelf' ? 'bg-inverse' : 'bg-surface'
             }`}
           >
@@ -165,7 +197,7 @@ export default function ShelfScreen() {
 
           <Pressable
             onPress={() => setTab('memory')}
-            className={`flex-1 py-gutter-md items-center ${
+            className={`web-filter-pill flex-1 py-gutter-md items-center ${
               tab === 'memory' ? 'bg-inverse' : 'bg-surface'
             }`}
           >
@@ -180,7 +212,7 @@ export default function ShelfScreen() {
         </View>
 
         {tab === 'shelf' ? (
-          <>
+          <StaggeredEntrance key="shelf-tab" offsetY={10} className="gap-gutter-lg">
             {/* Currently Reading */}
             <View className="gap-gutter-md">
               <Text className="font-headline text-headline-md text-ink">
@@ -195,10 +227,14 @@ export default function ShelfScreen() {
                       <View
                         key={book.id}
                         style={{ width: isDesktopWeb ? '48.8%' : '100%' }}
-                        className="bg-surface border border-line rounded-xl p-gutter-md gap-gutter-md"
+                        className={`bg-surface border border-line rounded-xl p-gutter-md gap-gutter-md ${
+                          isDesktopWeb ? 'web-spotlight web-tilt-card web-card-hover' : ''
+                        }`}
                       >
                         <View className="flex-row items-center gap-gutter-md">
-                          <BookCover book={book} width={48} height={68} />
+                          <View className={isDesktopWeb ? 'web-book-lift' : undefined}>
+                            <BookCover book={book} width={48} height={68} />
+                          </View>
                           <View className="flex-1 min-w-0 gap-1">
                             <View className="flex-row items-center gap-gutter-sm flex-wrap">
                               <Text
@@ -287,12 +323,14 @@ export default function ShelfScreen() {
                       style={{ width: isDesktopWeb ? 148 : colWidth }}
                       className="gap-gutter-xs"
                     >
-                      <BookCover
-                        book={book}
-                        width={isDesktopWeb ? 148 : colWidth}
-                        height={isDesktopWeb ? 202 : Math.round(colWidth * 1.35)}
-                        showPostedDot
-                      />
+                      <View className={isDesktopWeb ? 'web-book-lift' : undefined}>
+                        <BookCover
+                          book={book}
+                          width={isDesktopWeb ? 148 : colWidth}
+                          height={isDesktopWeb ? 202 : Math.round(colWidth * 1.35)}
+                          showPostedDot
+                        />
+                      </View>
                       <Text
                         className="font-title text-body-sm text-ink"
                         numberOfLines={2}
@@ -336,22 +374,38 @@ export default function ShelfScreen() {
                       Because you finished {latestFinished.shortTitle ?? latestFinished.title} and your saved preferences.
                     </Text>
                   </View>
-                  <View className="px-2.5 py-0.5 rounded-full bg-terracotta-soft border border-terracotta/25 shrink-0">
-                    <Text className="font-mono-bold text-[9px] text-on-terracotta-soft uppercase">
-                      Preview UI
+                  <View className="px-2.5 py-0.5 rounded-full bg-primary-soft border border-primary/25 shrink-0">
+                    <Text className="font-mono-bold text-[9px] text-on-primary-soft uppercase">
+                      {loadingNextReads
+                        ? 'Finding...'
+                        : nextReadsSource === 'sarvam_ai'
+                        ? 'Sarvam AI'
+                        : 'Curated'}
                     </Text>
                   </View>
                 </View>
 
+                {loadingNextReads && liveNextReads === null ? (
+                  <View className="bg-surface border border-line rounded-xl py-10 px-6 items-center justify-center gap-2.5">
+                    <ActivityIndicator size="small" color="#005552" />
+                    <Text className="font-headline text-title-md text-ink">
+                      Finding your recommendations...
+                    </Text>
+                    <Text className="font-body text-body-sm text-muted text-center">
+                      Matching books to {latestFinished.shortTitle ?? latestFinished.title} and your reading notes.
+                    </Text>
+                  </View>
+                ) : (
                 <View className="flex-row flex-wrap gap-gutter-md">
                   {nextReads.map((rec) => {
                     const isAdded = Boolean(addedRecIds[rec.id]);
                     const isAdding = addingRecId === rec.id;
                     return (
-                      <View
+                      <Pressable
                         key={rec.id}
+                        onPress={() => setSelectedRecBook(rec)}
                         style={{ width: isDesktopWeb ? '48.8%' : '100%' }}
-                        className="bg-surface border border-line rounded-lg p-3.5 flex-row gap-3 items-start"
+                        className="bg-surface border border-line rounded-lg p-3.5 flex-row gap-3 items-start active:bg-surface-2 web-card-hover"
                       >
                         <BookCover
                           book={recommendedToBookStub(rec)}
@@ -377,11 +431,14 @@ export default function ShelfScreen() {
                           >
                             {rec.reason}
                           </Text>
-                          <View className="pt-1">
+                          <View className="pt-1 flex-row items-center justify-between gap-2">
                             <Pressable
-                              onPress={() => void handleStartRecommendedBook(rec)}
+                              onPress={(e) => {
+                                e.stopPropagation();
+                                void handleStartRecommendedBook(rec);
+                              }}
                               disabled={isAdded || isAdding}
-                              className={`self-start flex-row items-center gap-1 px-2.5 py-1 rounded-md border ${
+                              className={`flex-row items-center gap-1 px-2.5 py-1 rounded-md border ${
                                 isAdded
                                   ? 'bg-success-soft border-success/30'
                                   : 'bg-background border-line active:bg-primary-soft'
@@ -405,19 +462,23 @@ export default function ShelfScreen() {
                                 </>
                               )}
                             </Pressable>
+                            <Text className="font-mono text-[10px] text-primary">
+                              Details →
+                            </Text>
                           </View>
                         </View>
-                      </View>
+                      </Pressable>
                     );
                   })}
                 </View>
+                )}
               </View>
             )}
-          </>
+          </StaggeredEntrance>
         ) : null}
 
         {/* Cross-Book Taste Profile */}
-        <View className="bg-surface border border-line rounded-lg p-gutter-lg gap-gutter-md">
+        <View className="web-spotlight web-card-hover bg-surface border border-line rounded-lg p-gutter-lg gap-gutter-md">
           <View className="gap-gutter-xs">
             <Text className="font-headline text-headline-sm text-ink">
               Your Cross-Book Taste Profile
@@ -456,7 +517,7 @@ export default function ShelfScreen() {
                   >
                     <X
                       size={13}
-                      color={primaryChip ? '#FFFCF6' : '#67635C'}
+                      color={primaryChip ? '#FFFDF9' : '#67635C'}
                       strokeWidth={2.2}
                     />
                   </Pressable>
@@ -504,6 +565,14 @@ export default function ShelfScreen() {
           setActiveBookId(book.id);
           router.push(`/stage/${book.id}`);
         }}
+      />
+      <RecommendedBookDetailModal
+        book={selectedRecBook}
+        visible={Boolean(selectedRecBook)}
+        isAdding={selectedRecBook ? addingRecId === selectedRecBook.id : false}
+        isAdded={selectedRecBook ? Boolean(addedRecIds[selectedRecBook.id]) : false}
+        onClose={() => setSelectedRecBook(null)}
+        onStartReading={handleStartRecommendedBook}
       />
     </AppShell>
   );
