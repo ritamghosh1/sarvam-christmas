@@ -6,13 +6,16 @@ Child spans: stt.saaras, gate.prism, intake.agent, memory.router,
              drafter.outliner, drafter.writer, drafter.critic, tts.bulbul
 """
 
+import asyncio
 import json
 import logging
+import threading
 import time
 from collections import deque
 from contextlib import nullcontext
 from datetime import UTC, datetime
 from typing import Any
+from uuid import UUID, uuid4
 
 from app.config import BACKEND_DIR, get_settings
 
@@ -29,6 +32,161 @@ _recent_events: deque[dict[str, Any]] = deque(maxlen=100)
 _LOG_FILE = BACKEND_DIR / "logs" / "events.jsonl"
 
 _SENSITIVE_KEY_FRAGMENTS = ("api_key", "secret", "password", "token", "authorization", "signature")
+_DROPPED_TELEMETRY_KEYS = (
+    "raw_transcript",
+    "raw_vs_cleaned_diff",
+    "user_traits_json",
+    "client_diag",
+)
+_MAX_TELEMETRY_QUEUE = 500
+_MAX_ERROR_LEN = 300
+_MAX_STRING_ATTR_LEN = 240
+_FLUSH_BATCH_SIZE = 25
+
+_telemetry_queue: deque[dict[str, Any]] = deque(maxlen=_MAX_TELEMETRY_QUEUE)
+_telemetry_lock = threading.Lock()
+_telemetry_task: asyncio.Task[None] | None = None
+_telemetry_stop_event: asyncio.Event | None = None
+
+
+def _parse_optional_uuid(value: Any) -> UUID | None:
+    if isinstance(value, UUID):
+        return value
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        return UUID(value.strip())
+    except ValueError:
+        return None
+
+
+def _sanitize_telemetry_meta(attrs: dict[str, Any]) -> dict[str, Any]:
+    """Keep compact, redacted, transcript-free attributes safe for Postgres JSONB."""
+    safe = redact_sensitive(attrs)
+    cleaned: dict[str, Any] = {}
+    for key, val in safe.items():
+        if key in ("user.id", "book.id", "error", "total.latency_ms"):
+            continue
+        lower = str(key).lower()
+        if any(frag in lower for frag in _DROPPED_TELEMETRY_KEYS):
+            continue
+        if isinstance(val, str):
+            cleaned[str(key)] = val[:_MAX_STRING_ATTR_LEN]
+        elif isinstance(val, (bool, int, float)) or val is None:
+            cleaned[str(key)] = val
+        elif isinstance(val, list):
+            cleaned[str(key)] = [
+                item[:120] if isinstance(item, str) else item
+                for item in val[:20]
+            ]
+        else:
+            cleaned[str(key)] = str(val)[:_MAX_STRING_ATTR_LEN]
+    return cleaned
+
+
+def enqueue_telemetry_event(
+    *,
+    event_type: str,
+    name: str,
+    status: str = "ok",
+    latency_ms: int | None = None,
+    user_id: UUID | str | None = None,
+    book_id: UUID | str | None = None,
+    platform: str | None = None,
+    status_code: int | None = None,
+    error_message: str | None = None,
+    meta: dict[str, Any] | None = None,
+) -> None:
+    """Queue a compact telemetry row for async batch insert (zero request latency)."""
+    if not get_settings().telemetry_db_enabled:
+        return
+    clean_err = error_message[:_MAX_ERROR_LEN] if isinstance(error_message, str) and error_message else None
+    row = {
+        "id": uuid4(),
+        "event_type": event_type,
+        "name": name[:160],
+        "status": status if status in ("ok", "error", "blocked") else "ok",
+        "latency_ms": int(latency_ms) if latency_ms is not None else None,
+        "user_id": _parse_optional_uuid(user_id),
+        "book_id": _parse_optional_uuid(book_id),
+        "platform": platform[:32] if isinstance(platform, str) and platform else None,
+        "status_code": int(status_code) if status_code is not None else None,
+        "error_message": clean_err,
+        "meta": _sanitize_telemetry_meta(meta or {}),
+    }
+    with _telemetry_lock:
+        _telemetry_queue.append(row)
+
+
+def drain_telemetry_queue_for_testing() -> list[dict[str, Any]]:
+    with _telemetry_lock:
+        items = list(_telemetry_queue)
+        _telemetry_queue.clear()
+        return items
+
+
+async def flush_telemetry_events() -> int:
+    """Flush queued telemetry rows to Postgres in a single best-effort batch insert."""
+    with _telemetry_lock:
+        if not _telemetry_queue:
+            return 0
+        batch: list[dict[str, Any]] = []
+        while _telemetry_queue and len(batch) < _FLUSH_BATCH_SIZE:
+            batch.append(_telemetry_queue.popleft())
+
+    try:
+        from app.db import AsyncSessionLocal
+        from app.models import TelemetryEvent
+
+        async with AsyncSessionLocal() as db:
+            db.add_all([TelemetryEvent(**row) for row in batch])
+            await db.commit()
+        return len(batch)
+    except Exception as exc:  # noqa: BLE001 - telemetry must never impact user requests
+        logger.warning("Telemetry DB flush failed (%d rows dropped): %s", len(batch), type(exc).__name__)
+        return 0
+
+
+async def _telemetry_flush_loop(stop_event: asyncio.Event, interval_sec: float) -> None:
+    while not stop_event.is_set():
+        try:
+            await asyncio.wait_for(stop_event.wait(), timeout=max(1.0, interval_sec))
+        except TimeoutError:
+            pass
+        while True:
+            flushed = await flush_telemetry_events()
+            if flushed < _FLUSH_BATCH_SIZE:
+                break
+
+
+def start_telemetry_flusher() -> None:
+    global _telemetry_task, _telemetry_stop_event
+    settings = get_settings()
+    if not settings.telemetry_db_enabled:
+        return
+    if _telemetry_task is not None and not _telemetry_task.done():
+        return
+    _telemetry_stop_event = asyncio.Event()
+    _telemetry_task = asyncio.create_task(
+        _telemetry_flush_loop(_telemetry_stop_event, settings.telemetry_flush_interval_sec)
+    )
+
+
+async def stop_telemetry_flusher() -> None:
+    global _telemetry_task, _telemetry_stop_event
+    if _telemetry_stop_event is not None:
+        _telemetry_stop_event.set()
+    if _telemetry_task is not None:
+        try:
+            await asyncio.wait_for(_telemetry_task, timeout=5.0)
+        except Exception:  # noqa: BLE001
+            _telemetry_task.cancel()
+        _telemetry_task = None
+        _telemetry_stop_event = None
+    # Final best-effort drain on clean shutdown
+    for _ in range(5):
+        if await flush_telemetry_events() < _FLUSH_BATCH_SIZE:
+            break
 
 
 def redact_sensitive(value: Any, _key: str = "") -> Any:
@@ -193,6 +351,17 @@ class _LoggedSpan:
                 "latency_ms": latency_ms,
                 "attrs": safe_attrs,
             }
+        )
+        enqueue_telemetry_event(
+            event_type="voice_session" if self._name == "samvaad.session" else "span",
+            name=self._name,
+            status=status,
+            latency_ms=latency_ms,
+            user_id=safe_attrs.get("user.id"),
+            book_id=safe_attrs.get("book.id"),
+            platform="backend",
+            error_message=safe_attrs.get("error") if isinstance(safe_attrs.get("error"), str) else None,
+            meta=safe_attrs,
         )
         if self._inner is not None:
             return self._inner.__exit__(exc_type, exc, tb)

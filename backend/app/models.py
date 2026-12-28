@@ -219,3 +219,38 @@ class ReadingActivityLog(Base):
     )
 
     user: Mapped["User"] = relationship(back_populates="activity_logs")
+
+
+class TelemetryEvent(Base):
+    """Lightweight product, AI, voice & security telemetry (no raw transcripts or secrets)."""
+
+    __tablename__ = "telemetry_events"
+    __table_args__ = (
+        CheckConstraint(
+            "event_type IN ('span', 'request', 'client_error', 'voice_session', 'rate_limit')",
+            name="ck_telemetry_event_type",
+        ),
+        CheckConstraint(
+            "status IN ('ok', 'error', 'blocked')",
+            name="ck_telemetry_status",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
+    event_type: Mapped[str] = mapped_column(Text, nullable=False)
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(Text, default="ok", nullable=False)
+    latency_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    user_id: Mapped[UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    book_id: Mapped[UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("books.id", ondelete="SET NULL"), nullable=True
+    )
+    platform: Mapped[str | None] = mapped_column(Text, nullable=True)
+    status_code: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    meta: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )

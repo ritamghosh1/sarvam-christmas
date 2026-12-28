@@ -98,11 +98,14 @@ from app.services.sarvam import (
 )
 from app.services.tracker import get_leaderboard, get_tracker_summary, record_activity
 from app.tracing import (
+    enqueue_telemetry_event,
     get_recent_trace_events,
     init_tracing,
     record_trace_event,
     set_span_attributes,
     start_span,
+    start_telemetry_flusher,
+    stop_telemetry_flusher,
 )
 from app.tracing import logger as trace_logger
 
@@ -151,7 +154,11 @@ def _is_safe_http_url(url: str) -> bool:
 async def lifespan(_: FastAPI):
     _validate_production_settings()
     init_tracing()
-    yield
+    start_telemetry_flusher()
+    try:
+        yield
+    finally:
+        await stop_telemetry_flusher()
 
 
 _is_prod = settings.app_env == "production"
@@ -219,6 +226,35 @@ def _cors_headers_for_request(request: Request) -> dict[str, str]:
     return {}
 
 
+def _detect_client_platform(request: Request) -> str:
+    explicit = (request.headers.get("x-client-platform") or "").strip().lower()
+    if explicit in ("android", "ios", "web", "backend"):
+        return explicit
+    if request.headers.get("origin"):
+        return "web"
+    ua = (request.headers.get("user-agent") or "").lower()
+    if "android" in ua or "okhttp" in ua:
+        return "android"
+    if "iphone" in ua or "ipad" in ua or "darwin" in ua or "cfnetwork" in ua:
+        return "ios"
+    return "backend"
+
+
+def _extract_telemetry_user_id(request: Request) -> str | None:
+    auth_header = request.headers.get("authorization") or ""
+    if not auth_header.lower().startswith("bearer "):
+        return None
+    token = auth_header[7:].strip()
+    if not token:
+        return None
+    try:
+        payload = jwt.decode(token, get_settings().jwt_secret, algorithms=["HS256"])
+        sub = payload.get("sub")
+        return str(sub) if sub else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
 @app.middleware("http")
 async def request_trace_middleware(request: Request, call_next):
     request_id = request.headers.get("X-Request-ID") or uuid4().hex[:8]
@@ -227,6 +263,8 @@ async def request_trace_middleware(request: Request, call_next):
     path = request.url.path
     query = f"?{request.url.query}" if request.url.query else ""
     skip_log = path == "/v1/debug/traces"
+    client_platform = _detect_client_platform(request)
+    telemetry_user_id = _extract_telemetry_user_id(request)
 
     if not skip_log:
         trace_logger.info(
@@ -240,6 +278,17 @@ async def request_trace_middleware(request: Request, call_next):
 
     limit_result = rate_limiter.check(request)
     if limit_result is not None and not limit_result.allowed:
+        latency_ms = int((time.perf_counter() - started) * 1000)
+        enqueue_telemetry_event(
+            event_type="rate_limit",
+            name=f"{request.method} {path}",
+            status="blocked",
+            latency_ms=latency_ms,
+            user_id=telemetry_user_id,
+            platform=client_platform,
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            meta={"bucket": limit_result.bucket, "limit": limit_result.limit},
+        )
         headers = {
             "X-Request-ID": request_id,
             "X-Content-Type-Options": "nosniff",
@@ -281,6 +330,17 @@ async def request_trace_middleware(request: Request, call_next):
                 "client_ip": client_ip,
                 "error": f"{type(exc).__name__}: {exc}",
             }
+        )
+        enqueue_telemetry_event(
+            event_type="request",
+            name=f"{request.method} {path}",
+            status="error",
+            latency_ms=latency_ms,
+            user_id=telemetry_user_id,
+            platform=client_platform,
+            status_code=500,
+            error_message=f"{type(exc).__name__}: {exc}",
+            meta={"request_id": request_id},
         )
         headers = {
             "X-Request-ID": request_id,
@@ -330,6 +390,18 @@ async def request_trace_middleware(request: Request, call_next):
                 "client_ip": client_ip,
             }
         )
+        # Skip noisy OPTIONS preflights and healthy /health 200 probes
+        if request.method != "OPTIONS" and not (path == "/health" and response.status_code < 400):
+            enqueue_telemetry_event(
+                event_type="request",
+                name=f"{request.method} {path}",
+                status="error" if response.status_code >= 400 else "ok",
+                latency_ms=latency_ms,
+                user_id=telemetry_user_id,
+                platform=client_platform,
+                status_code=response.status_code,
+                meta={"request_id": request_id},
+            )
     return response
 
 

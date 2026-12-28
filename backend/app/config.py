@@ -41,9 +41,11 @@ class Settings(BaseSettings):
     samvaad_max_audio_chunk_bytes: int = 65536
     samvaad_webhook_max_skew_seconds: int = 300
 
-    # OpenTelemetry / Arize Phoenix
+    # OpenTelemetry / Arize Phoenix & Postgres telemetry
     phoenix_collector_endpoint: str = "http://localhost:6006/v1/traces"
     otel_service_name: str = "theia-backend"
+    telemetry_db_enabled: bool = True
+    telemetry_flush_interval_sec: float = 30.0
 
     # External book metadata
     books_user_agent: str = "TheiaBookCompanion/1.0 (hackathon@example.com)"
