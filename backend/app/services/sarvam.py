@@ -12,6 +12,7 @@ Endpoints per .agents/agents.md §5:
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import logging
 import shutil
@@ -44,7 +45,7 @@ MODELS = {
     "identify_language": "lid",
 }
 
-MAX_AUDIO_DURATION_SEC = 45.0
+MAX_AUDIO_DURATION_SEC = 150.0
 STT_CHUNK_DURATION_SEC = 25
 
 # All languages supported by Sarvam saaras:v4 (plus auto-detect "unknown").
@@ -317,11 +318,13 @@ def _split_audio_chunks(
                 "segment",
                 "-segment_time",
                 str(chunk_sec),
+                "-reset_timestamps",
+                "1",
                 out_pattern,
             ],
             capture_output=True,
             text=True,
-            timeout=30,
+            timeout=60,
             check=False,
         )
         if proc.returncode != 0:
@@ -362,7 +365,7 @@ async def transcribe_audio(
     content_type: str = "audio/m4a",
     language_code: str = "en-IN",
 ) -> TranscriptionResult:
-    """Transcribe voice note (up to 45s via ffmpeg chunking) via `saaras:v4` (`mode="codemix"`)."""
+    """Transcribe voice note (up to 2m 30s / 150s via ffmpeg chunking) via `saaras:v4` (`mode="codemix"`)."""
     if not audio_bytes:
         raise ValueError("Empty audio payload")
 
@@ -377,10 +380,9 @@ async def transcribe_audio(
     started = time.perf_counter()
 
     probed_sec = _probe_audio_duration_sec(audio_bytes, suffix)
-    if probed_sec is not None and probed_sec > MAX_AUDIO_DURATION_SEC + 0.75:
+    if probed_sec is not None and probed_sec > MAX_AUDIO_DURATION_SEC + 1.5:
         raise ValueError(
-            f"Audio is {round(probed_sec)}s long. Please keep voice notes under "
-            f"{int(MAX_AUDIO_DURATION_SEC)} seconds."
+            f"Voice note is {probed_sec:.0f}s — maximum allowed is 2m 30s (150s)."
         )
 
     with start_span(
@@ -403,28 +405,44 @@ async def transcribe_audio(
         async def _transcribe_chunked() -> None:
             nonlocal chunk_count, detected_lang, total_duration_ms
             chunks = _split_audio_chunks(audio_bytes, suffix, STT_CHUNK_DURATION_SEC)
-            # 2 chunks * 25s covers up to 45-50s safely
-            if len(chunks) > 2:
+            # Up to 6 full 25s chunks (7 tolerates minor keyframe boundary rounding up to 151.5s)
+            if len(chunks) > 7:
                 raise ValueError(
-                    f"Audio exceeds the maximum limit of {int(MAX_AUDIO_DURATION_SEC)} seconds. "
-                    "Please record a shorter thought."
+                    "Voice note exceeds the 2m 30s (150-second) maximum limit."
                 )
             chunk_count = len(chunks)
-            for idx, chunk_bytes in enumerate(chunks):
-                chunk_resp = await _transcribe_single_call(
-                    client,
-                    chunk_bytes,
-                    f"chunk_{idx}.mp3",
-                    "audio/mpeg",
-                    "mp3",
-                    effective_lang,
-                )
-                part = (getattr(chunk_resp, "transcript", "") or "").strip()
+            sem = asyncio.Semaphore(3)
+
+            async def _run_chunk(idx: int, chunk_bytes: bytes) -> tuple[int, str, str | None, int]:
+                async with sem:
+                    chunk_resp = await _transcribe_single_call(
+                        client,
+                        chunk_bytes,
+                        f"chunk_{idx}.mp3",
+                        "audio/mpeg",
+                        "mp3",
+                        effective_lang,
+                    )
+                    part = (getattr(chunk_resp, "transcript", "") or "").strip()
+                    lang = getattr(chunk_resp, "language_code", None)
+                    dur = _extract_duration_ms(chunk_resp, fallback_ms=0)
+                    return idx, part, lang, dur
+
+            results = await asyncio.gather(
+                *(_run_chunk(idx, cb) for idx, cb in enumerate(chunks))
+            )
+            results.sort(key=lambda item: item[0])
+
+            lang_counts: dict[str, int] = {}
+            for _idx, part, lang, dur in results:
                 if part:
                     transcript_parts.append(part)
-                if not detected_lang:
-                    detected_lang = getattr(chunk_resp, "language_code", None)
-                total_duration_ms += _extract_duration_ms(chunk_resp, fallback_ms=0)
+                if lang:
+                    lang_counts[lang] = lang_counts.get(lang, 0) + 1
+                total_duration_ms += dur
+
+            if lang_counts:
+                detected_lang = max(lang_counts.items(), key=lambda kv: kv[1])[0]
 
         if probed_sec is not None and probed_sec > 27.0:
             await _transcribe_chunked()
@@ -446,7 +464,7 @@ async def transcribe_audio(
                 )
             except Exception as exc:
                 if _is_duration_limit_error(exc):
-                    logger.info("Audio exceeded 30s REST limit; chunking with ffmpeg (<=45s)")
+                    logger.info("Audio exceeded 30s REST limit; chunking with ffmpeg (<=150s)")
                     await _transcribe_chunked()
                 else:
                     raise

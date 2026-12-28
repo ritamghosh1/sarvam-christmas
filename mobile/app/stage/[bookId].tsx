@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Pin } from 'lucide-react-native';
+import { Trash2, X } from 'lucide-react-native';
 import React, { ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Keyboard,
@@ -14,7 +14,7 @@ import {
 } from 'react-native';
 import Animated, { useAnimatedStyle, withTiming } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { BackButton, HomeButton } from '../../components/BackButton';
+import { BackButton } from '../../components/BackButton';
 import { MonoBadge } from '../../components/Badges';
 import {
   AnimatedSwitch,
@@ -22,7 +22,6 @@ import {
   PinPopButton,
   StaggeredEntrance,
 } from '../../components/Motion';
-import { ProfileButton } from '../../components/ProfileButton';
 import { useTheiaStore } from '../../lib/store';
 import { BookMemoryNote } from '../../lib/types';
 
@@ -34,6 +33,7 @@ function ThoughtCard({
   onTogglePin,
   onDropQa,
   onUpdateText,
+  onDelete,
   onInputFocus,
   onInputBlur,
 }: {
@@ -42,10 +42,12 @@ function ThoughtCard({
   onTogglePin: () => void;
   onDropQa: () => void;
   onUpdateText: (text: string) => void;
+  onDelete: () => void;
   onInputFocus?: () => void;
   onInputBlur?: () => void;
 }) {
   const [editing, setEditing] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [draftText, setDraftText] = useState(note.cleanedNote);
 
   useEffect(() => {
@@ -88,6 +90,38 @@ function ThoughtCard({
         </View>
 
         <View className="flex-row items-center gap-gutter-sm shrink-0">
+          {confirmDelete ? (
+            <View className="flex-row items-center gap-1">
+              <Pressable
+                onPress={() => {
+                  setConfirmDelete(false);
+                  onDelete();
+                }}
+                accessibilityLabel="Confirm delete thought"
+                className="px-2.5 py-1 rounded-full bg-danger"
+              >
+                <Text className="font-label text-[10px] text-white">Delete?</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => setConfirmDelete(false)}
+                accessibilityLabel="Cancel delete"
+                hitSlop={6}
+                className="p-1 rounded-full bg-surface-2 border border-line"
+              >
+                <X size={12} color="#67635C" />
+              </Pressable>
+            </View>
+          ) : (
+            <Pressable
+              onPress={() => setConfirmDelete(true)}
+              accessibilityLabel="Delete thought"
+              hitSlop={6}
+              className="p-1.5 rounded-full active:bg-terracotta-soft"
+            >
+              <Trash2 size={14} color="#8D867C" strokeWidth={1.9} />
+            </Pressable>
+          )}
+
           <PinPopButton pinned={note.pinned} onPress={onTogglePin} />
 
           <AnimatedSwitch
@@ -173,6 +207,7 @@ export default function StagingAreaScreen() {
     toggleNotePin,
     dropNoteQa,
     updateNoteText,
+    deleteNote,
   } = useTheiaStore();
 
   const book = books.find((b) => b.id === bookId) ?? activeBook;
@@ -273,20 +308,14 @@ export default function StagingAreaScreen() {
         <View className="flex-1 justify-between">
           {/* Header & Filter Chips */}
           <View className="px-gutter-lg pt-gutter-md pb-gutter-md gap-gutter-md">
-            <View className="flex-row items-center justify-between gap-gutter-sm">
-              <View className="flex-row items-center gap-gutter-sm flex-1 min-w-0">
-                <BackButton size={38} label="Back" />
-                <Text
-                  className="font-headline text-headline-sm text-ink flex-1 min-w-0"
-                  numberOfLines={1}
-                >
-                  Stage · {book?.shortTitle ?? book?.title ?? 'Book'}
-                </Text>
-              </View>
-              <View className="flex-row items-center gap-gutter-xs shrink-0">
-                <HomeButton size={36} />
-                <ProfileButton size={36} />
-              </View>
+            <View className="flex-row items-center gap-gutter-sm">
+              <BackButton size={38} label="Back" />
+              <Text
+                className="font-headline text-headline-sm text-ink flex-1 min-w-0"
+                numberOfLines={1}
+              >
+                Stage · {book?.shortTitle ?? book?.title ?? 'Book'}
+              </Text>
             </View>
 
             <View className="flex-row items-center gap-gutter-sm flex-wrap">
@@ -370,6 +399,7 @@ export default function StagingAreaScreen() {
                         onTogglePin={() => void toggleNotePin(note.id)}
                         onDropQa={() => void dropNoteQa(note.id)}
                         onUpdateText={(txt) => void updateNoteText(note.id, txt)}
+                        onDelete={() => void deleteNote(note.id)}
                         onInputFocus={() => scrollToCard(note.id)}
                         onInputBlur={() => {
                           if (focusedCardIdRef.current === note.id) {

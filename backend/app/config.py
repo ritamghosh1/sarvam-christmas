@@ -36,7 +36,7 @@ class Settings(BaseSettings):
     allow_public_dev_endpoints: bool = False
     allow_registration: bool = True
     registration_invite_code: str = ""
-    max_audio_upload_bytes: int = 10 * 1024 * 1024  # 10 MB hard cap on voice uploads
+    max_audio_upload_bytes: int = 20 * 1024 * 1024  # 20 MB hard cap on voice uploads (up to 2m30s)
     samvaad_max_session_seconds: int = 1800
     samvaad_max_audio_chunk_bytes: int = 65536
     samvaad_webhook_max_skew_seconds: int = 300

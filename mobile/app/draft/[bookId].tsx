@@ -5,7 +5,6 @@ import {
   CheckCircle2,
   Copy,
   Globe,
-  Mic,
   Share2,
   Sparkles,
 } from 'lucide-react-native';
@@ -29,7 +28,6 @@ import {
   EditorialPress,
   StaggeredEntrance,
 } from '../../components/Motion';
-import { ProfileButton } from '../../components/ProfileButton';
 import { useTheiaStore } from '../../lib/store';
 import {
   DraftPlatform,
@@ -123,15 +121,16 @@ export default function DraftReviewStudioScreen() {
     bookDrafts[bookDrafts.length - 1] ??
     null;
 
-  const handleGenerateDraft = useCallback(async () => {
+  const handleGenerateDraft = useCallback(async (modeOverride?: ReviewMode) => {
     if (!book) return;
+    const modeToUse = modeOverride ?? reviewMode;
     setBusy(true);
     setLocalError(null);
     setTargetLang('orig');
     setTranslatedParas({});
     setScriptMode('native');
     try {
-      const created = await generateDraft(book.id, platform, reviewMode);
+      const created = await generateDraft(book.id, platform, modeToUse);
       setSelectedVersion(created.version);
     } catch (err) {
       setLocalError(err instanceof Error ? err.message : 'Failed to generate draft');
@@ -139,6 +138,26 @@ export default function DraftReviewStudioScreen() {
       setBusy(false);
     }
   }, [book, generateDraft, platform, reviewMode]);
+
+  const handleSelectReviewMode = useCallback(
+    (nextMode: ReviewMode) => {
+      setReviewMode(nextMode);
+      setTargetLang('orig');
+      setTranslatedParas({});
+      setScriptMode('native');
+      const existingMatches = bookDrafts.filter(
+        (d) => (d.reviewMode ?? 'deep_editorial') === nextMode
+      );
+      if (existingMatches.length > 0) {
+        setSelectedVersion(existingMatches[existingMatches.length - 1].version);
+        return;
+      }
+      if (!busy && book && includedNoteCount > 0) {
+        void handleGenerateDraft(nextMode);
+      }
+    },
+    [bookDrafts, busy, book, includedNoteCount, handleGenerateDraft]
+  );
 
   // Auto-generate v1 immediately when entering Draft Studio with notes and no draft yet
   useEffect(() => {
@@ -325,21 +344,20 @@ export default function DraftReviewStudioScreen() {
 
             <View className="flex-row items-center gap-gutter-xs shrink-0">
               <EditorialPress
-                onPress={handleGenerateDraft}
-                disabled={busy || !book}
-                className={`px-2.5 py-1.5 rounded-md ${
-                  busy || !book ? 'bg-line' : 'bg-terracotta'
+                onPress={() => void handleGenerateDraft()}
+                disabled={busy || !book || includedNoteCount === 0}
+                className={`px-3 py-1.5 rounded-md ${
+                  busy || !book || includedNoteCount === 0 ? 'bg-line' : 'bg-terracotta'
                 }`}
               >
                 <Text
                   className="font-label text-label-sm text-on-terracotta"
                   numberOfLines={1}
                 >
-                  {activeDraft ? 'New Draft' : 'Generate v1'}
+                  {activeDraft ? 'Regenerate' : 'Generate v1'}
                 </Text>
               </EditorialPress>
               <HomeButton size={34} surface="surface-2" />
-              <ProfileButton size={34} />
             </View>
           </View>
 
@@ -355,7 +373,7 @@ export default function DraftReviewStudioScreen() {
               return (
                 <Pressable
                   key={m.key}
-                  onPress={() => setReviewMode(m.key)}
+                  onPress={() => handleSelectReviewMode(m.key)}
                   accessibilityRole="tab"
                   accessibilityState={{ selected: active }}
                   style={{ flex: 1 }}
@@ -378,22 +396,27 @@ export default function DraftReviewStudioScreen() {
             })}
           </View>
 
-          {/* Version & Platform Pills */}
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-            contentContainerClassName="gap-gutter-sm items-center"
-          >
-            {bookDrafts.length > 0 && (
+          {/* Version Pills */}
+          {bookDrafts.length > 0 && (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              contentContainerClassName="gap-gutter-sm items-center"
+            >
               <View className="flex-row items-center gap-1 bg-surface-2 p-1 rounded-full border border-line">
                 {bookDrafts.map((d) => {
                   const isActive = activeDraft?.version === d.version;
+                  const modeTag =
+                    (d.reviewMode ?? 'deep_editorial') === 'short_take'
+                      ? 'Short'
+                      : 'Editorial';
                   return (
                     <Pressable
                       key={d.id}
                       onPress={() => {
                         setSelectedVersion(d.version);
+                        setReviewMode(d.reviewMode ?? 'deep_editorial');
                         setTargetLang('orig');
                         setTranslatedParas({});
                       }}
@@ -406,20 +429,14 @@ export default function DraftReviewStudioScreen() {
                           isActive ? 'text-ink' : 'text-ink-2'
                         }`}
                       >
-                        {isActive ? `v${d.version} Active` : `v${d.version}`}
+                        {`v${d.version} · ${modeTag}`}
                       </Text>
                     </Pressable>
                   );
                 })}
               </View>
-            )}
-
-            <View className="px-gutter-md py-1.5 rounded-full bg-primary">
-              <Text className="font-label text-label-sm text-on-primary">
-                Universal Post
-              </Text>
-            </View>
-          </ScrollView>
+            </ScrollView>
+          )}
 
           {/* Grounding Banner */}
           {activeDraft && (
@@ -793,9 +810,6 @@ export default function DraftReviewStudioScreen() {
               placeholderTextColor="#67635C"
               className="flex-1 min-w-0 font-body text-body-sm text-ink p-0"
             />
-            <Pressable onPress={() => router.push('/capture')} hitSlop={8}>
-              <Mic size={18} color="#B84E1E" strokeWidth={2} />
-            </Pressable>
           </View>
 
           <EditorialPress

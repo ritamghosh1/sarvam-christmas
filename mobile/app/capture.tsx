@@ -30,10 +30,9 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { BackButton, HomeButton } from '../components/BackButton';
+import { BackButton } from '../components/BackButton';
 import { MonoBadge } from '../components/Badges';
 import { LanguagePickerModal } from '../components/LanguagePicker';
-import { ProfileButton } from '../components/ProfileButton';
 import { Waveform } from '../components/Waveform';
 import { deleteTempRecording, saveReplyAudioBase64 } from '../lib/audio';
 import { useTheiaStore } from '../lib/store';
@@ -43,8 +42,8 @@ import {
   IntakeTurnResult,
 } from '../lib/types';
 
-const MAX_RECORDING_SEC = 45;
-const WARN_RECORDING_SEC = 38;
+const MAX_RECORDING_SEC = 150;
+const WARN_RECORDING_SEC = 135;
 
 interface ConversationTurn {
   id: string;
@@ -418,13 +417,13 @@ export default function CaptureScreen() {
       >
         <View className="flex-1 justify-between px-gutter-lg pt-gutter-sm pb-gutter-md gap-gutter-sm">
           {/* Top Bar */}
-          <View className="flex-row items-center justify-between gap-gutter-xs">
+          <View className="flex-row items-center justify-between gap-gutter-sm">
             <BackButton size={38} label="Back to Home" />
 
             <Pressable
               onPress={() => router.push('/select-book')}
               accessibilityLabel="Change book or chapter"
-              className="flex-1 min-w-0 flex-row items-center justify-center gap-gutter-xs px-gutter-sm py-1.5 rounded-full bg-surface border border-line mx-1"
+              className="flex-1 min-w-0 flex-row items-center justify-center gap-gutter-xs px-gutter-md py-1.5 rounded-full bg-surface border border-line"
             >
               <Text
                 className="font-label text-label-md text-ink"
@@ -437,11 +436,6 @@ export default function CaptureScreen() {
               </Text>
               <ChevronDown size={14} color="#67635C" strokeWidth={2} />
             </Pressable>
-
-            <View className="flex-row items-center gap-gutter-xs shrink-0">
-              <HomeButton size={36} />
-              <ProfileButton size={36} />
-            </View>
           </View>
 
           {/* Compact Language Lock Strip */}
@@ -461,7 +455,7 @@ export default function CaptureScreen() {
               <ChevronDown size={11} color="#004340" />
             </Pressable>
             <Text className="font-mono text-[10px] text-muted shrink-0">
-              Max 0:45 voice note
+              Max 2:30 voice note
             </Text>
           </View>
 
@@ -711,29 +705,40 @@ export default function CaptureScreen() {
           <View className="gap-gutter-sm border-t border-line pt-gutter-sm">
             {isRecording ? (
               <View
-                className={`bg-surface rounded-full px-gutter-md py-2 flex-row flex-wrap items-center justify-between gap-2 border ${
+                className={`bg-surface rounded-2xl px-gutter-md py-2.5 gap-2 border ${
                   nearLimit ? 'border-danger' : 'border-terracotta/40'
                 }`}
               >
-                <View className="flex-row items-center gap-gutter-sm min-w-0">
-                  <Waveform active />
-                  <Text
-                    className={`font-mono-bold text-mono-sm ${
-                      nearLimit ? 'text-danger' : 'text-terracotta'
-                    }`}
+                <View className="flex-row items-center justify-between gap-2">
+                  <View className="flex-row items-center gap-gutter-sm min-w-0">
+                    <Waveform active />
+                    <Text
+                      className={`font-mono-bold text-mono-sm ${
+                        nearLimit ? 'text-danger' : 'text-terracotta'
+                      }`}
+                    >
+                      {mins}:{secs} / 2:30
+                    </Text>
+                  </View>
+                  <Pressable
+                    onPress={() => void stopAndSubmitAudio()}
+                    className="flex-row items-center gap-1.5 px-gutter-md py-2 rounded-full bg-terracotta shrink-0"
                   >
-                    {mins}:{secs} / 0:45
-                  </Text>
+                    <Square size={11} color="#FFFFFF" fill="#FFFFFF" />
+                    <Text className="font-label text-label-md text-on-terracotta">
+                      Send
+                    </Text>
+                  </Pressable>
                 </View>
-                <Pressable
-                  onPress={() => void stopAndSubmitAudio()}
-                  className="flex-row items-center gap-1.5 px-gutter-md py-2 rounded-full bg-terracotta shrink-0"
-                >
-                  <Square size={11} color="#FFFFFF" fill="#FFFFFF" />
-                  <Text className="font-label text-label-md text-on-terracotta">
-                    Send
-                  </Text>
-                </Pressable>
+                <View className="h-1 w-full rounded-full bg-surface-2 overflow-hidden">
+                  <View
+                    style={{
+                      width: `${Math.min(100, (elapsedSec / MAX_RECORDING_SEC) * 100)}%`,
+                      height: '100%',
+                      backgroundColor: nearLimit ? '#C4382A' : elapsedSec > 100 ? '#DEAD55' : '#B84E1E',
+                    }}
+                  />
+                </View>
               </View>
             ) : (
               <View className="flex-row items-center gap-gutter-sm">

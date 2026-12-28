@@ -20,8 +20,8 @@ from fastapi import (
     status,
 )
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
-from sqlalchemy import func, select
+from fastapi.responses import FileResponse, JSONResponse, Response
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -34,7 +34,7 @@ from app.agents.memory import (
     reembed_note_background,
     run_memory_router_background,
 )
-from app.agents.recap import generate_audio_recap, get_recap_cache_path
+from app.agents.recap import RECAP_CACHE_DIR, generate_audio_recap, get_recap_cache_path
 from app.agents.recommender import (
     generate_onboarding_recommendations,
     generate_post_completion_recommendations,
@@ -971,6 +971,44 @@ async def patch_book(
     return BookOut.model_validate(book)
 
 
+@app.delete("/v1/books/{book_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_book(
+    book_id: UUID,
+    user_id: UUID = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """Permanently delete a book, its notes, drafts, and cached recap audio."""
+    book = (
+        await db.execute(
+            select(Book).where(Book.id == book_id, Book.user_id == user_id)
+        )
+    ).scalar_one_or_none()
+    if book is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Book not found",
+        )
+
+    await db.execute(delete(DraftVersion).where(DraftVersion.book_id == book.id))
+    await db.execute(
+        delete(BookMemory).where(
+            BookMemory.book_id == book.id,
+            BookMemory.user_id == user_id,
+        )
+    )
+    await db.delete(book)
+    await db.commit()
+
+    try:
+        if RECAP_CACHE_DIR.exists():
+            for mp3 in RECAP_CACHE_DIR.glob(f"{user_id}_{book.id}_*.mp3"):
+                mp3.unlink(missing_ok=True)
+    except OSError:
+        pass
+
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
 @app.get("/v1/books/{book_id}/notes", response_model=list[BookMemoryOut])
 async def list_book_notes(
     book_id: UUID,
@@ -1050,6 +1088,32 @@ async def patch_note(
         background_tasks.add_task(reembed_note_background, note_id=note.id, user_id=user_id)
 
     return BookMemoryOut.model_validate(note)
+
+
+@app.delete("/v1/notes/{note_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_note(
+    note_id: UUID,
+    user_id: UUID = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """Permanently delete a single reading thought belonging to the authenticated user."""
+    note = (
+        await db.execute(
+            select(BookMemory).where(
+                BookMemory.id == note_id,
+                BookMemory.user_id == user_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if note is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Note not found",
+        )
+
+    await db.delete(note)
+    await db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @app.post("/v1/books/{book_id}/recap", response_model=RecapResponse)

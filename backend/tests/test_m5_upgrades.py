@@ -1,4 +1,4 @@
-"""Tests for auth register/login, 45s audio chunking, language lock, and model upgrades."""
+"""Tests for auth register/login, 150s audio chunking, delete routes, language lock, and model upgrades."""
 
 from __future__ import annotations
 
@@ -75,7 +75,7 @@ def test_models_upgraded_and_languages_complete():
     assert MODELS["stt"] == "saaras:v4"
     assert MODELS["intake"] == "sarvam-105b-conversations"
     assert MODELS["drafter"] == "glm5.3"
-    assert MAX_AUDIO_DURATION_SEC == 45.0
+    assert MAX_AUDIO_DURATION_SEC == 150.0
     assert "bn-IN" in SARVAM_LANGUAGES
     assert "ta-IN" in SARVAM_LANGUAGES
     assert "hi-IN" in SARVAM_LANGUAGES
@@ -147,43 +147,73 @@ def test_register_and_login_flow():
 
 
 @pytest.mark.asyncio
-async def test_transcribe_audio_chunks_up_to_45s_and_rejects_over_45s():
+async def test_transcribe_audio_chunks_up_to_150s_and_rejects_over_150s():
     mock_client = MagicMock()
-    mock_client.speech_to_text.transcribe = AsyncMock(
-        side_effect=[
-            SimpleNamespace(transcript="First half in Bengali", language_code="bn-IN"),
-            SimpleNamespace(transcript="second half in English.", language_code="bn-IN"),
-        ]
-    )
+    # Return chunks out-of-order in latency simulation to verify index ordering is preserved
+    import asyncio
+
+    delays = [0.04, 0.01, 0.03, 0.0, 0.02, 0.005]
+    call_idx = 0
+
+    async def _fake_stt(**kwargs):
+        nonlocal call_idx
+        fn = kwargs["file"][0]
+        idx = int(fn.split("_")[1].split(".")[0])
+        await asyncio.sleep(delays[idx % len(delays)])
+        call_idx += 1
+        return SimpleNamespace(
+            transcript=f"segment-{idx}",
+            language_code="bn-IN" if idx != 2 else "en-IN",
+        )
+
+    mock_client.speech_to_text.transcribe = AsyncMock(side_effect=_fake_stt)
 
     with (
         patch("app.services.sarvam._get_sarvam_client", return_value=mock_client),
-        patch("app.services.sarvam._probe_audio_duration_sec", return_value=42.0),
+        patch("app.services.sarvam._probe_audio_duration_sec", return_value=148.0),
         patch(
             "app.services.sarvam._split_audio_chunks",
-            return_value=[b"chunk1", b"chunk2"],
+            return_value=[f"c{i}".encode() for i in range(6)],
         ),
     ):
         result = await transcribe_audio(
-            b"fake-42s-audio",
+            b"fake-148s-audio",
             filename="recording.webm",
             content_type="audio/webm",
             language_code="bn-IN",
         )
 
-    assert result.transcript == "First half in Bengali second half in English."
+    assert result.transcript == "segment-0 segment-1 segment-2 segment-3 segment-4 segment-5"
     assert result.detected_lang == "bn-IN"
-    assert mock_client.speech_to_text.transcribe.await_count == 2
+    assert mock_client.speech_to_text.transcribe.await_count == 6
     for call in mock_client.speech_to_text.transcribe.await_args_list:
         assert call.kwargs["language_code"] == "bn-IN"
         assert call.kwargs["mode"] == "codemix"
 
+    # Reject > 151.5s probed duration
     with (
-        patch("app.services.sarvam._probe_audio_duration_sec", return_value=52.0),
-        pytest.raises(ValueError, match="45 seconds"),
+        patch("app.services.sarvam._probe_audio_duration_sec", return_value=165.0),
+        pytest.raises(ValueError, match="150s"),
     ):
         await transcribe_audio(
-            b"fake-52s-audio",
+            b"fake-165s-audio",
+            filename="recording.webm",
+            content_type="audio/webm",
+            language_code="bn-IN",
+        )
+
+    # Reject > 7 chunks even if probe returned None
+    with (
+        patch("app.services.sarvam._get_sarvam_client", return_value=mock_client),
+        patch("app.services.sarvam._probe_audio_duration_sec", return_value=149.0),
+        patch(
+            "app.services.sarvam._split_audio_chunks",
+            return_value=[f"c{i}".encode() for i in range(8)],
+        ),
+        pytest.raises(ValueError, match="150-second"),
+    ):
+        await transcribe_audio(
+            b"fake-8chunk-audio",
             filename="recording.webm",
             content_type="audio/webm",
             language_code="bn-IN",
@@ -334,3 +364,103 @@ async def test_intake_fallback_creates_pather_panchali_without_tagore_hallucinat
     assert len(created_notes) == 1
     assert "রবীন্দ্রনাথ" not in resp.reply_text
     assert "Tagore" not in resp.reply_text
+
+
+def test_delete_book_and_delete_note_endpoints():
+    from app.auth import get_current_user_id
+    from app.models import Book, BookMemory
+
+    owner_id = uuid4()
+    other_id = uuid4()
+    book_id = uuid4()
+    note_id = uuid4()
+
+    class _FakeDeleteDB:
+        def __init__(self):
+            self.books = {book_id: Book(id=book_id, user_id=owner_id, title="Piranesi")}
+            self.notes = {
+                note_id: BookMemory(
+                    id=note_id,
+                    user_id=owner_id,
+                    book_id=book_id,
+                    chapter=1,
+                    raw_transcript="Raw note",
+                    cleaned_note="Cleaned note",
+                )
+            }
+            self.executed_deletes: list[str] = []
+
+        async def execute(self, stmt):
+            sql = str(stmt)
+            params = stmt.compile().params
+            if sql.lstrip().upper().startswith("DELETE"):
+                self.executed_deletes.append(sql)
+                if "book_memory" in sql:
+                    self.notes = {
+                        k: v for k, v in self.notes.items() if v.book_id != params.get("book_id_1")
+                    }
+                return _FakeResult()
+            if "FROM books" in sql:
+                bid = params.get("id_1")
+                uid = params.get("user_id_1")
+                b = self.books.get(bid)
+                return _FakeResult(value=b if (b and b.user_id == uid) else None)
+            if "FROM book_memory" in sql:
+                nid = params.get("id_1")
+                uid = params.get("user_id_1")
+                n = self.notes.get(nid)
+                return _FakeResult(value=n if (n and n.user_id == uid) else None)
+            return _FakeResult()
+
+        async def delete(self, obj):
+            if isinstance(obj, Book):
+                self.books.pop(obj.id, None)
+            elif isinstance(obj, BookMemory):
+                self.notes.pop(obj.id, None)
+
+        async def commit(self):
+            return None
+
+    fake_db = _FakeDeleteDB()
+    current_user = {"id": other_id}
+
+    async def _override_db():
+        yield fake_db
+
+    def _override_user():
+        return current_user["id"]
+
+    app.dependency_overrides[get_db] = _override_db
+    app.dependency_overrides[get_current_user_id] = _override_user
+    try:
+        client = TestClient(app)
+
+        # Wrong user cannot delete another user's note or book -> 404
+        assert client.delete(f"/v1/notes/{note_id}").status_code == 404
+        assert client.delete(f"/v1/books/{book_id}").status_code == 404
+        assert note_id in fake_db.notes
+        assert book_id in fake_db.books
+
+        # Owner deletes note -> 204
+        current_user["id"] = owner_id
+        assert client.delete(f"/v1/notes/{note_id}").status_code == 204
+        assert note_id not in fake_db.notes
+        assert client.delete(f"/v1/notes/{note_id}").status_code == 404
+
+        # Owner deletes book -> 204 (cascades drafts & notes)
+        extra_note = uuid4()
+        fake_db.notes[extra_note] = BookMemory(
+            id=extra_note,
+            user_id=owner_id,
+            book_id=book_id,
+            chapter=2,
+            raw_transcript="Raw 2",
+            cleaned_note="Cleaned 2",
+        )
+        assert client.delete(f"/v1/books/{book_id}").status_code == 204
+        assert book_id not in fake_db.books
+        assert extra_note not in fake_db.notes
+        assert len(fake_db.executed_deletes) == 2
+        assert client.delete(f"/v1/books/{book_id}").status_code == 404
+    finally:
+        app.dependency_overrides.clear()

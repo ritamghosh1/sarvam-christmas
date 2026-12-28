@@ -9,6 +9,8 @@ import React, {
 } from 'react';
 import { Platform } from 'react-native';
 import {
+  deleteBookApi,
+  deleteNoteApi,
   deleteUserMemoryApi,
   fetchBookNotesApi,
   fetchBootstrap,
@@ -176,6 +178,7 @@ interface TheiaStoreValue {
       posted: boolean;
     }>
   ) => Promise<void>;
+  deleteBook: (bookId: string) => Promise<void>;
   notes: BookMemoryNote[];
   getNotesForBook: (bookId: string) => BookMemoryNote[];
   refreshBookNotes: (bookId: string) => Promise<void>;
@@ -184,6 +187,7 @@ interface TheiaStoreValue {
   dropNoteQa: (noteId: string) => Promise<void>;
   updateNoteText: (noteId: string, cleanedNote: string) => Promise<void>;
   answerNoteFollowup: (noteId: string, answer: string) => Promise<void>;
+  deleteNote: (noteId: string) => Promise<void>;
   drafts: DraftVersion[];
   getDraftsForBook: (bookId: string) => DraftVersion[];
   generateDraft: (
@@ -931,6 +935,66 @@ export function TheiaStoreProvider({ children }: { children: React.ReactNode }) 
     [requireToken, traits]
   );
 
+  const deleteBook = useCallback(
+    async (bookId: string) => {
+      const authToken = requireToken();
+      const prevBooks = books;
+      const prevNotes = notes;
+      const prevDrafts = drafts;
+      const prevRecaps = recaps;
+      const prevActiveBookId = activeBookId;
+
+      const remainingBooks = books.filter((b) => b.id !== bookId);
+      setBooks(remainingBooks);
+      setNotes((prev) => prev.filter((n) => n.bookId !== bookId));
+      setDrafts((prev) => prev.filter((d) => d.bookId !== bookId));
+      setRecaps((prev) => {
+        if (!(bookId in prev)) return prev;
+        const copy = { ...prev };
+        delete copy[bookId];
+        return copy;
+      });
+      if (activeBookId === bookId) {
+        const nextReading = remainingBooks.find((b) => b.status === 'reading');
+        setActiveBookId(nextReading?.id ?? remainingBooks[0]?.id ?? null);
+      }
+
+      try {
+        await deleteBookApi(authToken, bookId);
+      } catch (err) {
+        setBooks(prevBooks);
+        setNotes(prevNotes);
+        setDrafts(prevDrafts);
+        setRecaps(prevRecaps);
+        setActiveBookId(prevActiveBookId);
+        setError(err instanceof Error ? err.message : 'Failed to delete book');
+        throw err;
+      }
+    },
+    [requireToken, books, notes, drafts, recaps, activeBookId]
+  );
+
+  const deleteNote = useCallback(
+    async (noteId: string) => {
+      const authToken = requireToken();
+      const prevNotes = notes;
+      const prevBooks = books;
+      const nextNotes = notes.filter((n) => n.id !== noteId);
+      setNotes(nextNotes);
+      setBooks((curr) => applyCountsToBooks(curr, nextNotes));
+
+      try {
+        await deleteNoteApi(authToken, noteId);
+      } catch (err) {
+        setNotes(prevNotes);
+        setBooks(prevBooks);
+        setError(err instanceof Error ? err.message : 'Failed to delete thought');
+        throw err;
+      }
+    },
+    [requireToken, notes, books, applyCountsToBooks]
+  );
+
   const activeBook = useMemo(
     () => books.find((b) => b.id === activeBookId) ?? books[0] ?? null,
     [books, activeBookId]
@@ -955,6 +1019,7 @@ export function TheiaStoreProvider({ children }: { children: React.ReactNode }) 
       activeBook,
       setActiveBookId,
       updateBook,
+      deleteBook,
       notes,
       getNotesForBook: (bookId: string) => {
         const targetBook = books.find((b) => b.id === bookId);
@@ -1002,6 +1067,7 @@ export function TheiaStoreProvider({ children }: { children: React.ReactNode }) 
         mutateNote(noteId, (n) => ({ ...n, aiFollowupA: answer }), {
           ai_followup_a: answer,
         }),
+      deleteNote,
       drafts,
       getDraftsForBook: (bookId: string) =>
         drafts
@@ -1047,9 +1113,11 @@ export function TheiaStoreProvider({ children }: { children: React.ReactNode }) 
       books,
       activeBook,
       updateBook,
+      deleteBook,
       notes,
       refreshBookNotes,
       mutateNote,
+      deleteNote,
       drafts,
       generateDraft,
       addCommentRevision,

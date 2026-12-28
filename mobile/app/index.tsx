@@ -15,6 +15,7 @@ import {
   Plus,
   Sparkles,
   Star,
+  Trash2,
   X,
 } from 'lucide-react-native';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
@@ -36,6 +37,7 @@ import { AuthScreen } from '../components/AuthScreen';
 import { AppShell } from '../components/AppShell';
 import { MonoBadge } from '../components/Badges';
 import { BookCover } from '../components/BookCover';
+import { ConfirmDeleteModal } from '../components/ConfirmDeleteModal';
 import { MicToSpecsOverlay } from '../components/MicToSpecsMorph';
 import {
   EditorialPress,
@@ -75,6 +77,8 @@ export default function AgentHomeScreen() {
     activeBook,
     setActiveBookId,
     updateBook,
+    deleteBook,
+    deleteNote,
     submitIntakeTurn,
     fetchNextRecommendations,
     profile,
@@ -113,6 +117,22 @@ export default function AgentHomeScreen() {
   const [modalRecLoading, setModalRecLoading] = useState(false);
   const [modalRecBasis, setModalRecBasis] = useState<string | null>(null);
   const [visibleNotesLimit, setVisibleNotesLimit] = useState(INITIAL_NOTES_LIMIT);
+  const [confirmDeleteNoteId, setConfirmDeleteNoteId] = useState<string | null>(null);
+  const [bookPendingDelete, setBookPendingDelete] = useState<Book | null>(null);
+  const [deletingBook, setDeletingBook] = useState(false);
+
+  const handleConfirmDeleteBook = async () => {
+    if (!bookPendingDelete || deletingBook) return;
+    setDeletingBook(true);
+    try {
+      await deleteBook(bookPendingDelete.id);
+      setBookPendingDelete(null);
+    } catch {
+      // Error surfaced via store.error
+    } finally {
+      setDeletingBook(false);
+    }
+  };
 
   // Redirect newly registered users into the 3-step onboarding flow
   useEffect(() => {
@@ -389,14 +409,11 @@ export default function AgentHomeScreen() {
             · Ch. {heroBook.currentChapter}
           </Text>
         </View>
-        <Pressable
-          onPress={() => router.push(`/stage/${heroBook.id}`)}
-          className="shrink-0"
-        >
-          <Text className="font-label text-label-sm text-primary">
-            Stage Review →
+        {bookNotes.length > 0 && (
+          <Text className="font-mono text-[11px] text-muted shrink-0">
+            {bookNotes.length} {bookNotes.length === 1 ? 'note' : 'notes'}
           </Text>
-        </Pressable>
+        )}
       </View>
 
       {bookNotes.length === 0 ? (
@@ -448,9 +465,51 @@ export default function AgentHomeScreen() {
                       <MonoBadge label={note.tags[0]} tone="surface" />
                     )}
                   </View>
-                  <Text className="font-mono text-[10px] text-muted shrink-0">
-                    {note.timestampLabel}
-                  </Text>
+                  <View className="flex-row items-center gap-2 shrink-0">
+                    <Text className="font-mono text-[10px] text-muted">
+                      {note.timestampLabel}
+                    </Text>
+                    {confirmDeleteNoteId === note.id ? (
+                      <View className="flex-row items-center gap-1">
+                        <Pressable
+                          onPress={(e) => {
+                            e.stopPropagation();
+                            setConfirmDeleteNoteId(null);
+                            void deleteNote(note.id);
+                          }}
+                          accessibilityLabel="Confirm delete thought"
+                          className="px-2 py-0.5 rounded-full bg-danger"
+                        >
+                          <Text className="font-label text-[10px] text-white">
+                            Delete
+                          </Text>
+                        </Pressable>
+                        <Pressable
+                          onPress={(e) => {
+                            e.stopPropagation();
+                            setConfirmDeleteNoteId(null);
+                          }}
+                          accessibilityLabel="Cancel delete thought"
+                          hitSlop={6}
+                          className="p-0.5 rounded-full bg-surface-2 border border-line"
+                        >
+                          <X size={11} color="#67635C" />
+                        </Pressable>
+                      </View>
+                    ) : (
+                      <Pressable
+                        onPress={(e) => {
+                          e.stopPropagation();
+                          setConfirmDeleteNoteId(note.id);
+                        }}
+                        accessibilityLabel="Delete thought"
+                        hitSlop={6}
+                        className="p-1 rounded-full hover:bg-terracotta-soft active:bg-terracotta-soft"
+                      >
+                        <Trash2 size={13} color="#8D867C" strokeWidth={1.9} />
+                      </Pressable>
+                    )}
+                  </View>
                 </View>
                 <Text className="font-body text-body-sm text-ink" numberOfLines={3}>
                   {note.cleanedNote}
@@ -560,40 +619,42 @@ export default function AgentHomeScreen() {
             </View>
           )}
 
-          <View className="flex-row items-center gap-2 shrink-0">
-            <Pressable
-              onPress={openRecommendationsModal}
-              accessibilityLabel="Open book recommendations"
-              className="web-filter-pill flex-row items-center gap-1.5 px-3.5 py-2 rounded-full bg-terracotta-soft border border-terracotta/25 active:opacity-90 shrink-0"
-            >
-              <Sparkles size={13} color="#B84E1E" />
-              <Text
-                numberOfLines={1}
-                className="font-label text-label-sm text-on-terracotta-soft"
-              >
-                Picks
-              </Text>
-            </Pressable>
-
-            {!isDesktopWeb && (
+          {heroBook ? (
+            <View className="flex-row items-center gap-2 shrink-0">
               <Pressable
-                onPress={() => {
-                  setCreateBookError(null);
-                  setNewBookOpen(true);
-                }}
-                accessibilityLabel="Create new book"
-                className="flex-row items-center gap-1.5 px-3.5 py-2 rounded-full bg-primary active:opacity-90 shrink-0"
+                onPress={openRecommendationsModal}
+                accessibilityLabel="Open book recommendations"
+                className="web-filter-pill flex-row items-center gap-1.5 px-3.5 py-2 rounded-full bg-terracotta-soft border border-terracotta/25 active:opacity-90 shrink-0"
               >
-                <Plus size={14} color="#FFFCF6" strokeWidth={2.5} />
+                <Sparkles size={13} color="#B84E1E" />
                 <Text
                   numberOfLines={1}
-                  className="font-label text-label-sm text-on-primary"
+                  className="font-label text-label-sm text-on-terracotta-soft"
                 >
-                  New Book
+                  Picks
                 </Text>
               </Pressable>
-            )}
-          </View>
+
+              {!isDesktopWeb && (
+                <Pressable
+                  onPress={() => {
+                    setCreateBookError(null);
+                    setNewBookOpen(true);
+                  }}
+                  accessibilityLabel="Create new book"
+                  className="flex-row items-center gap-1.5 px-3.5 py-2 rounded-full bg-primary active:opacity-90 shrink-0"
+                >
+                  <Plus size={14} color="#FFFCF6" strokeWidth={2.5} />
+                  <Text
+                    numberOfLines={1}
+                    className="font-label text-label-sm text-on-primary"
+                  >
+                    New Book
+                  </Text>
+                </Pressable>
+              )}
+            </View>
+          ) : null}
         </View>
 
         {error && (
@@ -690,44 +751,58 @@ export default function AgentHomeScreen() {
                           </View>
                         </View>
 
-                        {heroBook.status === 'finished' ? (
-                          <EditorialPress
-                            onPress={() => {
-                              setActiveBookId(heroBook.id);
-                              router.push(`/draft/${heroBook.id}`);
-                            }}
-                            accessibilityLabel={`View draft for ${heroBook.title}`}
-                            className="flex-row items-center gap-1 px-3 py-1.5 rounded-full bg-surface-2 border border-line shrink-0"
-                          >
-                            <Text
-                              numberOfLines={1}
-                              className="font-label text-[11px] text-ink"
+                        <View className="flex-row items-center gap-1.5 shrink-0">
+                          {heroBook.status === 'finished' ? (
+                            <EditorialPress
+                              onPress={() => {
+                                setActiveBookId(heroBook.id);
+                                router.push(`/draft/${heroBook.id}`);
+                              }}
+                              accessibilityLabel={`View draft for ${heroBook.title}`}
+                              className="flex-row items-center gap-1 px-3 py-1.5 rounded-full bg-surface-2 border border-line shrink-0"
                             >
-                              Draft
-                            </Text>
-                          </EditorialPress>
-                        ) : (
-                          <EditorialPress
-                            onPress={() => void handleMarkFinished(heroBook)}
-                            disabled={finishingBookId === heroBook.id}
-                            accessibilityLabel={`Mark ${heroBook.title} finished`}
-                            className="flex-row items-center gap-1 px-3 py-1.5 rounded-full bg-background border border-line shrink-0"
+                              <Text
+                                numberOfLines={1}
+                                className="font-label text-[11px] text-ink"
+                              >
+                                Draft
+                              </Text>
+                            </EditorialPress>
+                          ) : (
+                            <EditorialPress
+                              onPress={() => void handleMarkFinished(heroBook)}
+                              disabled={finishingBookId === heroBook.id}
+                              accessibilityLabel={`Mark ${heroBook.title} finished`}
+                              className="flex-row items-center gap-1 px-3 py-1.5 rounded-full bg-background border border-line shrink-0"
+                            >
+                              {finishingBookId === heroBook.id ? (
+                                <ActivityIndicator size="small" color="#172726" />
+                              ) : (
+                                <>
+                                  <CheckCircle2 size={12} color="#172726" strokeWidth={2} />
+                                  <Text
+                                    numberOfLines={1}
+                                    className="font-label text-[11px] text-ink"
+                                  >
+                                    Finish
+                                  </Text>
+                                </>
+                              )}
+                            </EditorialPress>
+                          )}
+
+                          <Pressable
+                            onPress={(e) => {
+                              e.stopPropagation();
+                              setBookPendingDelete(heroBook);
+                            }}
+                            accessibilityLabel={`Delete ${heroBook.title}`}
+                            hitSlop={6}
+                            className="w-8 h-8 rounded-full bg-background border border-line items-center justify-center active:bg-terracotta-soft shrink-0"
                           >
-                            {finishingBookId === heroBook.id ? (
-                              <ActivityIndicator size="small" color="#172726" />
-                            ) : (
-                              <>
-                                <CheckCircle2 size={12} color="#172726" strokeWidth={2} />
-                                <Text
-                                  numberOfLines={1}
-                                  className="font-label text-[11px] text-ink"
-                                >
-                                  Finish
-                                </Text>
-                              </>
-                            )}
-                          </EditorialPress>
-                        )}
+                            <Trash2 size={13} color="#8D867C" strokeWidth={2} />
+                          </Pressable>
+                        </View>
                       </View>
 
                       <Text
@@ -1086,6 +1161,18 @@ export default function AgentHomeScreen() {
                       </Text>
                     </View>
                     {selected && <Check size={17} color="#005552" strokeWidth={2.5} />}
+                    <Pressable
+                      onPress={(e) => {
+                        e.stopPropagation();
+                        setSwitcherOpen(false);
+                        setBookPendingDelete(b);
+                      }}
+                      accessibilityLabel={`Delete ${b.title}`}
+                      hitSlop={6}
+                      className="w-8 h-8 rounded-full bg-background border border-line items-center justify-center active:bg-terracotta-soft shrink-0"
+                    >
+                      <Trash2 size={13} color="#8D867C" strokeWidth={2} />
+                    </Pressable>
                   </EditorialPress>
                 );
               })}
@@ -1135,6 +1222,16 @@ export default function AgentHomeScreen() {
       <MicToSpecsOverlay
         visible={isMorphing}
         onComplete={handleMorphComplete}
+      />
+
+      <ConfirmDeleteModal
+        visible={Boolean(bookPendingDelete)}
+        title={bookPendingDelete ? `Delete “${bookPendingDelete.title}”?` : 'Delete book?'}
+        subtitle="This permanently removes this book, all of its saved thoughts, and any generated drafts."
+        confirmLabel="Delete Book"
+        busy={deletingBook}
+        onCancel={() => setBookPendingDelete(null)}
+        onConfirm={() => void handleConfirmDeleteBook()}
       />
     </AppShell>
   );

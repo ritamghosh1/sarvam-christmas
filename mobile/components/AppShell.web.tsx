@@ -3,7 +3,6 @@ import {
   AudioWaveform,
   BookMarked,
   Home,
-  Keyboard,
   Mic,
   Plus,
   Trophy,
@@ -53,7 +52,7 @@ export function AppShell({
 
   if (isDesktopWeb) {
     const navItems: {
-      key: 'home' | 'shelf' | 'tracker' | 'write' | 'profile';
+      key: 'home' | 'shelf' | 'tracker';
       label: string;
       icon: typeof Home;
       onPress: () => void;
@@ -78,19 +77,6 @@ export function AppShell({
         label: 'Tracker & Ranks',
         icon: Trophy,
         onPress: () => router.push('/tracker'),
-      },
-      {
-        key: 'write',
-        label: 'Write Thought',
-        icon: Keyboard,
-        onPress: () =>
-          router.push({ pathname: '/capture', params: { mode: 'text' } }),
-      },
-      {
-        key: 'profile',
-        label: 'Profile & Voice',
-        icon: User,
-        onPress: () => router.push('/profile'),
       },
     ];
 
@@ -237,10 +223,14 @@ export function AppShell({
             </View>
           </View>
 
-          {/* Bottom Profile & Language Card */}
+          {/* Bottom Profile & Language Card (single Profile entry point) */}
           <Pressable
             onPress={() => router.push('/profile')}
-            className="web-spotlight web-card-hover web-btn flex-row items-center gap-3 p-3 rounded-lg bg-background border border-line hover:bg-surface-2"
+            className={`web-spotlight web-card-hover web-btn flex-row items-center gap-3 p-3 rounded-lg border ${
+              activeTab === 'profile'
+                ? 'bg-primary-soft border-primary/35'
+                : 'bg-background border-line hover:bg-surface-2'
+            }`}
           >
             <View className="w-9 h-9 rounded-full bg-inverse items-center justify-center">
               <Text className="font-headline text-title-md text-on-inverse">

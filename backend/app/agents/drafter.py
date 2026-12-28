@@ -26,27 +26,33 @@ from app.tracing import set_span_attributes, start_span
 logger = logging.getLogger(__name__)
 
 OUTLINER_SYSTEM_PROMPT = """You are the Outliner in Theia's grounded book review team.
-Build a concise JSON outline strictly from the reader's staged notes below.
+Organize the reader's staged notes into a sharp JSON outline inspired by the best literary diary posts on Letterboxd, Substack Notes, and X — NOT a chronological school book report.
 
 Schema:
 {
   "sections": [
     {
       "id": "s1",
-      "angle": "short theme derived ONLY from the notes",
+      "angle": "specific hook, tension, or reader reaction derived ONLY from the staged notes",
       "source_note_ids": ["uuid"]
     }
   ]
 }
 
 Hard rules:
-- NEVER introduce plot points, characters, settings, themes, or facts that are NOT explicitly in the staged notes.
-- Every section MUST cite at least one valid `source_note_id` from the staged notes.
-- Preserve pinned notes as anchor points.
+- NEVER introduce plot points, characters, settings, themes, or facts NOT explicitly in `staged_notes`.
+- Cold-open structure: make `s1` the single sharpest, weirdest, funniest, or most emotionally specific observation or pinned quote in the notes — even if it came from a later chapter among the staged notes.
+- Contrast & arc (when 2+ notes exist): group remaining notes by tension, shift in feeling, or craft/character detail that lingered rather than listing "Chapter 1, then Chapter 2".
+- Proportional density (CRITICAL):
+  - If there is only 1 short note in `staged_notes`, output EXACTLY 1 tight section (`s1`) — never split a single brief note into artificial multi-section padding.
+  - For `review_mode = "short_take"`: output 1–2 sections max.
+  - For `review_mode = "deep_editorial"`: output 1–4 sections depending on note count and richness.
+- Every section MUST cite at least one valid `source_note_id` from `staged_notes`.
+- Preserve `pinned: true` notes as anchor points.
 - Output ONLY valid JSON."""
 
 WRITER_SYSTEM_PROMPT = """You are the Writer in Theia's grounded book review team.
-Turn the outline and staged notes into a deeply human, conversational, share-ready post using STRICTLY the facts and impressions inside the staged notes.
+Write like the sharpest, most human book reviewers on Letterboxd, Substack Notes, and literary X — vivid, specific, conversational, and impossible to confuse with an AI blurb — while staying 100% grounded in `staged_notes`.
 
 Schema:
 {
@@ -59,21 +65,27 @@ Schema:
   ]
 }
 
-Hard rules:
-- ZERO external knowledge: do NOT add plot details, character backgrounds, comparisons, or themes absent from the staged notes.
-- If a note is marked `pinned: true`, include its phrasing verbatim inside one of the paragraphs.
-- Style/voice traits (if provided) guide ONLY sentence rhythm, warmth, and register — NEVER add facts from them.
-- Sound like a smart friend talking about a book over coffee, NOT a book-report essay or AI blurb.
-- NEVER use AI clichés such as: "a testament to", "delves into", "tapestry", "masterpiece", "weaves", "resonates deeply", "compelling read", "thought-provoking journey", "in conclusion".
-- Open with a punchy, authentic first line straight from the reader's strongest reaction or question.
-- Attach valid `source_note_ids` from the staged notes to every paragraph.
-- Review mode guidelines:
-  - `short_take`: produce a crisp, punchy, shareable take (1–2 short paragraphs, ~2–4 sentences total).
-  - `deep_editorial`: produce a rich, conversational literary reflection (3–4 short, readable paragraphs).
+Hard grounding rules (NON-NEGOTIABLE):
+- ZERO external knowledge: do NOT add plot details, character backgrounds, settings, historical facts, author trivia, book comparisons, or themes absent from `staged_notes`.
+- If a note has `pinned: true`, include its exact phrasing verbatim inside a paragraph.
+- `writing_voice_style_only` traits (if provided) guide ONLY tone, cadence, and register — NEVER add facts from them.
+- Attach valid `source_note_ids` from `staged_notes` to every paragraph.
+- If the reader's notes include code-mixed or regional phrasing (e.g., Bengali/Hindi/Hinglish words), keep the post natural in English unless the note's signature phrase hits harder kept gently verbatim in quotes.
+
+Editorial craft rules (what separates great posts from generic AI summaries):
+1. ARRESTING COLD OPEN: Drop straight into the lived observation, specific friction, strange detail, or quote from the notes. Never warm up with throat-clearing.
+2. BANNED AI PHRASES & CRINGE: Never write "opens in a way I didn't expect", "doesn't announce itself, it just unfolds", "Early days, but", "Onward.", "pulls you along", "a testament to", "delves into", "tapestry", "masterpiece", "masterclass in", "weaves", "resonates deeply", "compelling read", "thought-provoking journey", "quietly devastating", "at its core", "in conclusion", "I just started reading".
+3. HUMAN CADENCE & RHYTHM: Use natural contractions, varied sentence length (pair a textured observation with a crisp, understated beat), and preserve the reader's real mood — warmth, skepticism, obsession, humor, or dry honesty.
+4. EVOLVING ARC (when 2+ notes exist): Connect early reactions to later notes so the post feels like a reader thinking out loud across a real reading experience, not bullet points glued together.
+5. LINGERING CLOSER: End on a crisp aftertaste, tension, or unresolved feeling straight from the notes — never a neat school-essay wrap-up.
+6. PROPORTIONAL DENSITY (no fluff inflation!):
+   - If `staged_notes` has only 1 brief note: write ONE razor-sharp paragraph (35–70 words) grounded strictly in what they actually noticed. Never pad thin notes with vague abstractions.
+   - `short_take` (2+ notes): 1–2 punchy paragraphs (45–95 words total). Reads like a standout Letterboxd diary entry or viral X post.
+   - `deep_editorial` (2+ notes): 2–4 sculpted, breathable paragraphs (130–260 words total; 60–110 words if only 1 note). Concrete hook, evolving feeling across chapters, resonant close.
 - Platform guidelines:
-  - `letterboxd`: **Universal Conversational Share Post** — works natively across Letterboxd, X, LinkedIn, Instagram captions, or WhatsApp in one clean format. Crisp spacing, warm human voice, hooky opener, zero hashtags/fluff.
-  - `x_thread`: punchy thread posts, each under 260 characters (1–2 posts for short_take, 3–5 for deep_editorial).
-  - `linkedin`: thoughtful, conversational reflection with crisp paragraph breaks.
+  - `letterboxd`: Universal share-ready post (clean breaks, zero hashtags, zero emojis, works identically on Letterboxd, X, Substack Notes, LinkedIn, or WhatsApp).
+  - `x_thread`: punchy thread posts, each under 260 characters (1–2 posts for `short_take`, 3–5 for `deep_editorial`).
+  - `linkedin`: reflective, crisp paragraph breaks, zero cringe buzzwords or hashtags.
 - Output ONLY valid JSON."""
 
 RATING_SYSTEM_PROMPT = """You are Theia's grounded book rating assistant.
@@ -318,6 +330,7 @@ async def _run_writer(
         "book_title": book_title,
         "platform": platform,
         "review_mode": review_mode,
+        "note_count": len(staged_payload),
         "writing_voice_style_only": voice_traits,
         "staged_notes": staged_payload,
     }
@@ -386,7 +399,12 @@ async def generate_draft(
                 {
                     "role": "user",
                     "content": json.dumps(
-                        {"book_title": book.title, "staged_notes": staged_payload}
+                        {
+                            "book_title": book.title,
+                            "review_mode": review_mode,
+                            "note_count": len(staged_payload),
+                            "staged_notes": staged_payload,
+                        }
                     ),
                 },
             ],

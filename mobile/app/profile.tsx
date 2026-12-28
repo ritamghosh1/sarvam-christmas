@@ -13,8 +13,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { BackButton, HomeButton } from '../components/BackButton';
+import { AppShell } from '../components/AppShell';
 import { LanguagePickerModal } from '../components/LanguagePicker';
 import {
   AnimatedCounter,
@@ -138,7 +137,7 @@ export default function ProfileScreen() {
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-background" edges={['top', 'bottom']}>
+    <AppShell activeTab="profile">
       <KeyboardAvoidingView
         className="flex-1"
         behavior={
@@ -159,28 +158,27 @@ export default function ProfileScreen() {
         >
           {/* Header */}
           <View className="flex-row items-center justify-between gap-gutter-sm">
-            <View className="flex-row items-center gap-gutter-md flex-1 min-w-0">
-              <BackButton size={38} label="Back" />
+            <View className="gap-0.5 flex-1 min-w-0">
               <Text
-                className="font-headline text-headline-sm text-ink"
+                className="font-headline text-headline-md text-ink"
                 style={{ flexShrink: 1 }}
                 numberOfLines={1}
               >
                 Profile &amp; Voice
               </Text>
+              <Text className="font-body text-body-sm text-ink-2">
+                Customize your reading identity, language, and spoken companion voice.
+              </Text>
             </View>
 
-            <View className="flex-row items-center gap-gutter-sm shrink-0">
-              {savedToast && (
-                <View className="flex-row items-center gap-1 px-gutter-md py-1 rounded-full bg-success-soft">
-                  <Check size={13} color="#1B5E37" strokeWidth={2.3} />
-                  <Text className="font-label text-[11px] text-on-success-soft">
-                    Saved
-                  </Text>
-                </View>
-              )}
-              <HomeButton size={36} />
-            </View>
+            {savedToast && (
+              <View className="flex-row items-center gap-1 px-gutter-md py-1 rounded-full bg-success-soft shrink-0">
+                <Check size={13} color="#1B5E37" strokeWidth={2.3} />
+                <Text className="font-label text-[11px] text-on-success-soft">
+                  Saved
+                </Text>
+              </View>
+            )}
           </View>
 
         {/* Avatar + Live Reading Stats */}
@@ -501,6 +499,6 @@ export default function ProfileScreen() {
         }}
         onClose={() => setLangModalVisible(false)}
       />
-    </SafeAreaView>
+    </AppShell>
   );
 }

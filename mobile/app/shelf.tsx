@@ -2,9 +2,9 @@ import { useRouter } from 'expo-router';
 import {
   Check,
   CheckCircle2,
-  LogOut,
   Plus,
   Sparkles,
+  Trash2,
   X,
 } from 'lucide-react-native';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -16,12 +16,11 @@ import {
   View,
 } from 'react-native';
 import { AppShell } from '../components/AppShell';
-import { BackButton, HomeButton } from '../components/BackButton';
 import { MonoBadge } from '../components/Badges';
 import { BookCover } from '../components/BookCover';
+import { ConfirmDeleteModal } from '../components/ConfirmDeleteModal';
 import { StaggeredEntrance } from '../components/Motion';
 import { PostCompletionRecModal } from '../components/PostCompletionRecModal';
-import { ProfileButton } from '../components/ProfileButton';
 import { RecommendedBookDetailModal } from '../components/RecommendedBookDetailModal';
 import {
   RecommendedBook,
@@ -44,15 +43,29 @@ export default function ShelfScreen() {
     removeTrait,
     setActiveBookId,
     updateBook,
+    deleteBook,
     submitIntakeTurn,
     fetchNextRecommendations,
     preferredGenres,
-    userEmail,
-    signOut,
   } = useTheiaStore();
 
   const [tab, setTab] = useState<ShelfTab>('shelf');
   const [finishingId, setFinishingId] = useState<string | null>(null);
+  const [bookPendingDelete, setBookPendingDelete] = useState<Book | null>(null);
+  const [deletingBook, setDeletingBook] = useState(false);
+
+  const handleConfirmDeleteBook = async () => {
+    if (!bookPendingDelete || deletingBook) return;
+    setDeletingBook(true);
+    try {
+      await deleteBook(bookPendingDelete.id);
+      setBookPendingDelete(null);
+    } catch {
+      // Error surfaced via store.error
+    } finally {
+      setDeletingBook(false);
+    }
+  };
   const [completedModalBook, setCompletedModalBook] = useState<Book | null>(
     null
   );
@@ -147,32 +160,18 @@ export default function ShelfScreen() {
         showsVerticalScrollIndicator={false}
       >
         {/* Top Header Row */}
-        <View className="flex-row items-center justify-between gap-gutter-sm">
-          <View className="flex-row items-center gap-gutter-md flex-1 min-w-0">
-            {!isDesktopWeb && <BackButton />}
-            <View className="flex-1 min-w-0">
-              <Text
-                className={`font-headline text-ink ${
-                  isDesktopWeb ? 'text-headline-lg' : 'text-headline-sm'
-                }`}
-                style={{ flexShrink: 1 }}
-                numberOfLines={1}
-              >
-                Shelf &amp; Memory
-              </Text>
-              {isDesktopWeb && (
-                <Text className="font-body text-body-sm text-ink-2">
-                  Track finished books, rate your reads, and curate your cross-book taste profile.
-                </Text>
-              )}
-            </View>
-          </View>
-          {!isDesktopWeb && (
-            <View className="flex-row items-center gap-gutter-sm shrink-0">
-              <HomeButton size={36} />
-              <ProfileButton size={36} />
-            </View>
-          )}
+        <View className="gap-1">
+          <Text
+            className={`font-headline text-ink ${
+              isDesktopWeb ? 'text-headline-lg' : 'text-headline-md'
+            }`}
+            numberOfLines={1}
+          >
+            Shelf &amp; Memory
+          </Text>
+          <Text className="font-body text-body-sm text-ink-2">
+            Track finished books, rate your reads, and curate your cross-book taste profile.
+          </Text>
         </View>
 
         {/* Segmented Control */}
@@ -291,6 +290,15 @@ export default function ShelfScreen() {
                               </>
                             )}
                           </Pressable>
+
+                          <Pressable
+                            onPress={() => setBookPendingDelete(book)}
+                            accessibilityLabel={`Delete ${book.title}`}
+                            hitSlop={6}
+                            className="w-9 h-9 rounded-md bg-background border border-line items-center justify-center active:bg-terracotta-soft shrink-0"
+                          >
+                            <Trash2 size={14} color="#8D867C" strokeWidth={2} />
+                          </Pressable>
                         </View>
                       </View>
                     );
@@ -314,43 +322,61 @@ export default function ShelfScreen() {
 
                 <View className="flex-row flex-wrap gap-gutter-md">
                   {finishedBooks.map((book) => (
-                    <Pressable
+                    <View
                       key={book.id}
-                      onPress={() => {
-                        setActiveBookId(book.id);
-                        router.push(`/draft/${book.id}`);
-                      }}
                       style={{ width: isDesktopWeb ? 148 : colWidth }}
                       className="gap-gutter-xs"
                     >
-                      <View className={isDesktopWeb ? 'web-book-lift' : undefined}>
-                        <BookCover
-                          book={book}
-                          width={isDesktopWeb ? 148 : colWidth}
-                          height={isDesktopWeb ? 202 : Math.round(colWidth * 1.35)}
-                          showPostedDot
-                        />
-                      </View>
-                      <Text
-                        className="font-title text-body-sm text-ink"
-                        numberOfLines={2}
+                      <Pressable
+                        onPress={() => {
+                          setActiveBookId(book.id);
+                          router.push(`/draft/${book.id}`);
+                        }}
+                        className="gap-gutter-xs"
                       >
-                        {book.shortTitle ?? book.title}
-                      </Text>
-                      <Text
-                        className="font-label text-[11px] text-ink-2"
-                        numberOfLines={1}
-                      >
-                        {book.author}
-                      </Text>
-                      {book.rating != null && (
-                        <Text className="font-mono-bold text-[11px] text-ink">
-                          {'★'.repeat(Math.round(book.rating))}
-                          {'☆'.repeat(Math.max(0, 5 - Math.round(book.rating)))}{' '}
-                          · {book.rating.toFixed(1)}
+                        <View className={isDesktopWeb ? 'web-book-lift' : undefined}>
+                          <BookCover
+                            book={book}
+                            width={isDesktopWeb ? 148 : colWidth}
+                            height={isDesktopWeb ? 202 : Math.round(colWidth * 1.35)}
+                            showPostedDot
+                          />
+                        </View>
+                        <Text
+                          className="font-title text-body-sm text-ink"
+                          numberOfLines={2}
+                        >
+                          {book.shortTitle ?? book.title}
                         </Text>
-                      )}
-                    </Pressable>
+                        <Text
+                          className="font-label text-[11px] text-ink-2"
+                          numberOfLines={1}
+                        >
+                          {book.author}
+                        </Text>
+                      </Pressable>
+                      <View className="flex-row items-center justify-between gap-1">
+                        {book.rating != null ? (
+                          <Text className="font-mono-bold text-[11px] text-ink flex-1 min-w-0" numberOfLines={1}>
+                            {'★'.repeat(Math.round(book.rating))}
+                            {'☆'.repeat(Math.max(0, 5 - Math.round(book.rating)))}{' '}
+                            · {book.rating.toFixed(1)}
+                          </Text>
+                        ) : (
+                          <Text className="font-mono text-[10px] text-muted flex-1 min-w-0">
+                            Unrated
+                          </Text>
+                        )}
+                        <Pressable
+                          onPress={() => setBookPendingDelete(book)}
+                          accessibilityLabel={`Delete ${book.title}`}
+                          hitSlop={6}
+                          className="p-1 rounded-full active:bg-terracotta-soft shrink-0"
+                        >
+                          <Trash2 size={12} color="#8D867C" strokeWidth={2} />
+                        </Pressable>
+                      </View>
+                    </View>
                   ))}
                 </View>
               </View>
@@ -475,8 +501,8 @@ export default function ShelfScreen() {
               </View>
             )}
           </StaggeredEntrance>
-        ) : null}
-
+        ) : (
+        <StaggeredEntrance key="memory-tab" offsetY={10}>
         {/* Cross-Book Taste Profile */}
         <View className="web-spotlight web-card-hover bg-surface border border-line rounded-lg p-gutter-lg gap-gutter-md">
           <View className="gap-gutter-xs">
@@ -532,28 +558,8 @@ export default function ShelfScreen() {
             )}
           </View>
         </View>
-
-        {/* Account Footer */}
-        <View className="bg-surface border border-line rounded-lg p-gutter-md flex-row items-center justify-between gap-gutter-sm">
-          <Text
-            className="font-mono text-[11px] text-ink-2 flex-1 min-w-0"
-            numberOfLines={1}
-          >
-            {userEmail ?? 'Signed in'}
-          </Text>
-          <Pressable
-            onPress={async () => {
-              await signOut();
-              router.replace('/');
-            }}
-            className="flex-row items-center gap-1 px-gutter-md py-1.5 rounded-DEFAULT bg-surface-2 border border-line shrink-0"
-          >
-            <LogOut size={13} color="#67635C" strokeWidth={2} />
-            <Text className="font-label text-label-sm text-ink-2">
-              Sign out
-            </Text>
-          </Pressable>
-        </View>
+        </StaggeredEntrance>
+        )}
       </ScrollView>
 
       <PostCompletionRecModal
@@ -573,6 +579,16 @@ export default function ShelfScreen() {
         isAdded={selectedRecBook ? Boolean(addedRecIds[selectedRecBook.id]) : false}
         onClose={() => setSelectedRecBook(null)}
         onStartReading={handleStartRecommendedBook}
+      />
+
+      <ConfirmDeleteModal
+        visible={Boolean(bookPendingDelete)}
+        title={bookPendingDelete ? `Delete “${bookPendingDelete.title}”?` : 'Delete book?'}
+        subtitle="This permanently removes this book, all of its saved thoughts, and any generated drafts."
+        confirmLabel="Delete Book"
+        busy={deletingBook}
+        onCancel={() => setBookPendingDelete(null)}
+        onConfirm={() => void handleConfirmDeleteBook()}
       />
     </AppShell>
   );

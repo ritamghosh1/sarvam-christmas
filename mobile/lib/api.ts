@@ -738,6 +738,13 @@ export function patchBookApi(
   });
 }
 
+export function deleteBookApi(token: string, bookId: string) {
+  return apiFetch<void>(`/v1/books/${bookId}`, {
+    method: 'DELETE',
+    token,
+  });
+}
+
 export function fetchBookNotesApi(token: string, bookId: string) {
   return apiFetch<ApiBookMemory[]>(`/v1/books/${bookId}/notes`, { token });
 }
@@ -758,6 +765,13 @@ export function patchNoteApi(
     method: 'PATCH',
     token,
     body: JSON.stringify(patch),
+  });
+}
+
+export function deleteNoteApi(token: string, noteId: string) {
+  return apiFetch<void>(`/v1/notes/${noteId}`, {
+    method: 'DELETE',
+    token,
   });
 }
 
