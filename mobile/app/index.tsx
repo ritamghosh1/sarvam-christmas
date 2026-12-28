@@ -280,13 +280,7 @@ export default function AgentHomeScreen() {
       <SafeAreaView className="flex-1 bg-background" edges={['top', 'bottom']}>
         <KeyboardAvoidingView
           className="flex-1"
-          behavior={
-            Platform.OS === 'ios'
-              ? 'padding'
-              : Platform.OS === 'android'
-              ? 'height'
-              : undefined
-          }
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
           <ScrollView
             className="flex-1"

@@ -857,18 +857,24 @@ export function AnimatedAuthCard({
     }
   };
 
-  const inputHalo = (field: 'name' | 'email' | 'password') => ({
-    borderColor: focusedField === field ? '#005552' : '#F2ECE1',
-    backgroundColor: focusedField === field ? '#FFFDF9' : '#FAF4EB',
-    ...(focusedField === field && !isWeb
+  const inputHalo = (field: 'name' | 'email' | 'password') =>
+    isWeb
       ? {
-          shadowColor: '#005552',
-          shadowOpacity: 0.12,
-          shadowRadius: 6,
-          shadowOffset: { width: 0, height: 2 },
+          borderColor: focusedField === field ? '#005552' : '#DFD9D0',
+          backgroundColor: focusedField === field ? '#FFFDF9' : '#FAF4EB',
         }
-      : {}),
-  });
+      : {
+          borderColor: '#DFD9D0',
+          backgroundColor: '#FAF4EB',
+        };
+
+  const handleFieldFocus = (field: 'name' | 'email' | 'password') => {
+    if (isWeb) setFocusedField(field);
+  };
+
+  const handleFieldBlur = (field: 'name' | 'email' | 'password') => {
+    if (isWeb) setFocusedField((prev) => (prev === field ? null : prev));
+  };
 
   return (
     <View
@@ -994,6 +1000,7 @@ export function AnimatedAuthCard({
               Name
             </Text>
             <View
+              collapsable={false}
               className={`border rounded-md px-gutter-md ${
                 isWeb ? 'web-input-shell' : ''
               }`}
@@ -1002,8 +1009,8 @@ export function AnimatedAuthCard({
               <TextInput
                 value={displayName}
                 onChangeText={onChangeDisplayName}
-                onFocus={() => setFocusedField('name')}
-                onBlur={() => setFocusedField(null)}
+                onFocus={() => handleFieldFocus('name')}
+                onBlur={() => handleFieldBlur('name')}
                 placeholder="Your name"
                 placeholderTextColor="#757069"
                 autoCapitalize="words"
@@ -1020,6 +1027,7 @@ export function AnimatedAuthCard({
             Email
           </Text>
           <View
+            collapsable={false}
             className={`border rounded-md px-gutter-md ${
               isWeb ? 'web-input-shell' : ''
             }`}
@@ -1028,8 +1036,8 @@ export function AnimatedAuthCard({
             <TextInput
               value={email}
               onChangeText={onChangeEmail}
-              onFocus={() => setFocusedField('email')}
-              onBlur={() => setFocusedField(null)}
+              onFocus={() => handleFieldFocus('email')}
+              onBlur={() => handleFieldBlur('email')}
               placeholder="you@example.com"
               placeholderTextColor="#757069"
               autoCapitalize="none"
@@ -1046,6 +1054,7 @@ export function AnimatedAuthCard({
             Password
           </Text>
           <View
+            collapsable={false}
             className={`flex-row items-center border rounded-md px-gutter-md ${
               isWeb ? 'web-input-shell' : ''
             }`}
@@ -1054,8 +1063,8 @@ export function AnimatedAuthCard({
             <TextInput
               value={password}
               onChangeText={onChangePassword}
-              onFocus={() => setFocusedField('password')}
-              onBlur={() => setFocusedField(null)}
+              onFocus={() => handleFieldFocus('password')}
+              onBlur={() => handleFieldBlur('password')}
               placeholder={
                 authMode === 'register' ? 'At least 6 characters' : 'Enter password'
               }
