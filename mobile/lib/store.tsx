@@ -418,8 +418,8 @@ export function MarginStoreProvider({ children }: { children: React.ReactNode })
         setToken(res.access_token);
         setUserEmail(normalized);
         setProfile(mapProfile(res.user));
-        setNeedsOnboarding(true);
-        void writeLocalValue(ONBOARDING_STORAGE_KEY, '1');
+        setNeedsOnboarding(false);
+        void removeLocalValue(ONBOARDING_STORAGE_KEY);
         await hydrateWithToken(res.access_token);
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Sign-in failed';

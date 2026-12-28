@@ -1,0 +1,976 @@
+import { ArrowRight, Eye, EyeOff, Mic, Sparkles } from 'lucide-react-native';
+import React, { useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  LayoutChangeEvent,
+  Platform,
+  Pressable,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import Animated, {
+  Easing,
+  ReduceMotion,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withDelay,
+  withRepeat,
+  withSequence,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
+import { MonoBadge } from './Badges';
+import { EASE_OUT_EDITORIAL, EditorialPress } from './Motion';
+
+const isWeb = Platform.OS === 'web';
+
+interface SampleThought {
+  index: string;
+  chapter: string;
+  tag: string;
+  langBadge: string;
+  quote: string;
+  book: string;
+  meta: string;
+}
+
+const SAMPLE_THOUGHTS: SampleThought[] = [
+  {
+    index: '04',
+    chapter: 'CH. 4',
+    tag: 'THEORY',
+    langBadge: 'ENGLISH',
+    quote:
+      '“The house feels less like a prison and more like an archive of forgotten seasons.”',
+    book: 'Piranesi',
+    meta: 'Grounded in your voice · 0 external plot details',
+  },
+  {
+    index: '01',
+    chapter: 'CH. 1',
+    tag: 'CHARACTER',
+    langBadge: 'HINGLISH',
+    quote:
+      '“Dudley ka sudden shift genuine empathy hai ya bas Dementor attack ka darr?”',
+    book: 'Order of the Phoenix',
+    meta: 'Code-mixed Saaras v4 · Anti-spoiler locked',
+  },
+  {
+    index: '03',
+    chapter: 'CH. 3',
+    tag: 'MEMORY',
+    langBadge: 'বাংলা',
+    quote:
+      '“অপু আর দুর্গার কাশবনের দৃশ্যটা পড়লে মনে হয় শৈশব যেন এখনও হাতের নাগালে।”',
+    book: 'Pather Panchali',
+    meta: 'Native Bengali script · Preserved verbatim',
+  },
+];
+
+const WAVE_BARS = [
+  { h: 10, delay: 0 },
+  { h: 18, delay: 140 },
+  { h: 14, delay: 280 },
+  { h: 22, delay: 90 },
+  { h: 16, delay: 360 },
+  { h: 12, delay: 210 },
+  { h: 8, delay: 420 },
+];
+
+function MiniWaveform({
+  color = '#C24B27',
+  scale = 1,
+}: {
+  color?: string;
+  scale?: number;
+}) {
+  return (
+    <View className="flex-row items-center gap-[3px]" style={{ height: 22 * scale }}>
+      {WAVE_BARS.map((bar, i) => (
+        <View
+          key={i}
+          className={isWeb ? 'web-wave-bar' : undefined}
+          style={[
+            {
+              width: 2.5 * scale,
+              height: bar.h * scale,
+              borderRadius: 999,
+              backgroundColor: color,
+            },
+            isWeb
+              ? ({
+                  animationDelay: `${bar.delay}ms`,
+                  animationDuration: `${1050 + (i % 3) * 180}ms`,
+                } as object)
+              : undefined,
+          ]}
+        />
+      ))}
+    </View>
+  );
+}
+
+function PulsingMonogram({
+  darkSurface = false,
+  size = 44,
+}: {
+  darkSurface?: boolean;
+  size?: number;
+}) {
+  const reduced = useReducedMotion();
+  const breath = useSharedValue(1);
+
+  useEffect(() => {
+    if (reduced || isWeb) return;
+    breath.set(
+      withRepeat(
+        withSequence(
+          withTiming(1.06, { duration: 1500, easing: Easing.inOut(Easing.ease) }),
+          withTiming(1, { duration: 1500, easing: Easing.inOut(Easing.ease) })
+        ),
+        -1,
+        true
+      )
+    );
+  }, [breath, reduced]);
+
+  const emblemStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: breath.get() }],
+  }));
+
+  const borderColor = darkSurface ? 'rgba(255,253,248,0.45)' : '#1A2422';
+  const ringColor = darkSurface ? 'rgba(212,161,72,0.55)' : 'rgba(194,75,39,0.42)';
+
+  return (
+    <View
+      className="items-center justify-center"
+      style={{ width: size, height: size, position: 'relative' }}
+    >
+      {isWeb && (
+        <View
+          pointerEvents="none"
+          className="web-ring-pulse"
+          style={{
+            position: 'absolute',
+            width: size,
+            height: size,
+            borderRadius: 999,
+            borderWidth: 1.5,
+            borderColor: ringColor,
+          }}
+        />
+      )}
+      <Animated.View
+        style={[
+          emblemStyle,
+          {
+            width: size,
+            height: size,
+            borderRadius: 999,
+            borderWidth: 1.25,
+            borderColor,
+            backgroundColor: darkSurface ? 'rgba(255,253,248,0.06)' : '#FFFDF8',
+            alignItems: 'center',
+            justifyContent: 'center',
+          },
+        ]}
+      >
+        <Text
+          className={`font-title-italic text-headline-sm ${
+            darkSurface ? 'text-on-inverse' : 'text-ink'
+          }`}
+        >
+          T
+        </Text>
+      </Animated.View>
+    </View>
+  );
+}
+
+/**
+ * Desktop Web left-side editorial showcase panel with ambient drifting orbs,
+ * floating multilingual literary script glyphs, pulsing monogram, live voice
+ * waveform, and auto-cycling sample Thought Card.
+ */
+export function AuthEditorialShowcase() {
+  const [activeSlide, setActiveSlide] = useState(0);
+  const reduced = useReducedMotion();
+  const cardOpacity = useSharedValue(1);
+  const cardShiftY = useSharedValue(0);
+
+  useEffect(() => {
+    const id = setInterval(() => {
+      setActiveSlide((prev) => (prev + 1) % SAMPLE_THOUGHTS.length);
+    }, 4500);
+    return () => clearInterval(id);
+  }, []);
+
+  useEffect(() => {
+    if (reduced) return;
+    cardOpacity.set(0);
+    cardShiftY.set(8);
+    cardOpacity.set(
+      withTiming(1, {
+        duration: 380,
+        easing: EASE_OUT_EDITORIAL,
+        reduceMotion: ReduceMotion.System,
+      })
+    );
+    cardShiftY.set(
+      withTiming(0, {
+        duration: 420,
+        easing: EASE_OUT_EDITORIAL,
+        reduceMotion: ReduceMotion.System,
+      })
+    );
+  }, [activeSlide, cardOpacity, cardShiftY, reduced]);
+
+  const cardAnimStyle = useAnimatedStyle(() => ({
+    opacity: cardOpacity.get(),
+    transform: [{ translateY: cardShiftY.get() }],
+  }));
+
+  const current = SAMPLE_THOUGHTS[activeSlide];
+
+  return (
+    <View
+      className="bg-inverse px-14 py-12 justify-between overflow-hidden"
+      style={{ flex: 1.15, position: 'relative' }}
+    >
+      {/* Ambient Drifting Glow Orbs (Sanzo Wada #156 Ochre + Terracotta) */}
+      <View
+        pointerEvents="none"
+        className={isWeb ? 'web-orb-a' : undefined}
+        style={{
+          position: 'absolute',
+          top: -110,
+          right: -90,
+          width: 420,
+          height: 420,
+          borderRadius: 999,
+          backgroundColor: 'rgba(212, 161, 72, 0.22)',
+          ...(isWeb ? ({ filter: 'blur(72px)' } as object) : {}),
+        }}
+      />
+      <View
+        pointerEvents="none"
+        className={isWeb ? 'web-orb-b' : undefined}
+        style={{
+          position: 'absolute',
+          bottom: -140,
+          left: -100,
+          width: 460,
+          height: 460,
+          borderRadius: 999,
+          backgroundColor: 'rgba(194, 75, 39, 0.20)',
+          ...(isWeb ? ({ filter: 'blur(84px)' } as object) : {}),
+        }}
+      />
+
+      {/* Floating Multilingual Script Watermarks */}
+      {isWeb && (
+        <View pointerEvents="none" style={{ position: 'absolute', inset: 0 }}>
+          <Text
+            className="font-headline web-glyph-float-a"
+            style={{
+              position: 'absolute',
+              top: '13%',
+              right: '11%',
+              fontSize: 96,
+              color: '#F6EFE2',
+              opacity: 0.08,
+            }}
+          >
+            অ
+          </Text>
+          <Text
+            className="font-headline web-glyph-float-b"
+            style={{
+              position: 'absolute',
+              top: '44%',
+              right: '6%',
+              fontSize: 82,
+              color: '#D4A148',
+              opacity: 0.09,
+            }}
+          >
+            अ
+          </Text>
+          <Text
+            className="font-headline web-glyph-float-c"
+            style={{
+              position: 'absolute',
+              bottom: '18%',
+              right: '16%',
+              fontSize: 74,
+              color: '#F6EFE2',
+              opacity: 0.07,
+            }}
+          >
+            த
+          </Text>
+          <Text
+            className="font-title-italic web-glyph-float-a"
+            style={{
+              position: 'absolute',
+              bottom: '28%',
+              left: '5%',
+              fontSize: 88,
+              color: '#C24B27',
+              opacity: 0.09,
+            }}
+          >
+            Aa
+          </Text>
+          <Text
+            className="font-headline web-glyph-float-b"
+            style={{
+              position: 'absolute',
+              top: '26%',
+              left: '74%',
+              fontSize: 64,
+              color: '#F6EFE2',
+              opacity: 0.06,
+            }}
+          >
+            ಕ
+          </Text>
+        </View>
+      )}
+
+      {/* Brand Lockup */}
+      <View
+        className={`flex-row items-center gap-3.5 ${isWeb ? 'web-stagger-1' : ''}`}
+        style={{ zIndex: 2 }}
+      >
+        <PulsingMonogram darkSurface size={46} />
+        <View>
+          <Text className="font-headline text-headline-md text-on-inverse leading-[24px]">
+            Theia
+          </Text>
+          <Text className="font-mono text-[10px] tracking-[1.1px] text-primary-soft uppercase">
+            Voice-First Reading Companion
+          </Text>
+        </View>
+      </View>
+
+      {/* Main Editorial Hero & Live Cycling Thought Card */}
+      <View className="gap-7" style={{ maxWidth: 540, zIndex: 2 }}>
+        <View
+          className={isWeb ? 'web-line-draw' : undefined}
+          style={{
+            width: 64,
+            height: 2.5,
+            backgroundColor: '#D4A148',
+            borderRadius: 999,
+          }}
+        />
+        <Text
+          className={`font-headline text-[44px] leading-[50px] text-on-inverse ${
+            isWeb ? 'web-stagger-2' : ''
+          }`}
+        >
+          Remember every chapter in your own voice.
+        </Text>
+        <Text
+          className={`font-body text-[16px] leading-[26px] text-primary-soft ${
+            isWeb ? 'web-stagger-3' : ''
+          }`}
+        >
+          Speak freely in English, Bengali, Hindi, or any Indian language. Theia keeps your notes chapter-locked, spoiler-free, and grounded strictly in what you actually thought.
+        </Text>
+
+        {/* Live Cycling Ivory Thought Card */}
+        <View className={isWeb ? 'web-stagger-4 web-card-float' : undefined}>
+          <View
+            className="bg-surface rounded-xl p-5 gap-3 border border-line"
+            style={{
+              shadowColor: '#070C0C',
+              shadowOpacity: 0.22,
+              shadowRadius: 24,
+              shadowOffset: { width: 0, height: 12 },
+            }}
+          >
+            <View className="flex-row items-center justify-between gap-2">
+              <View className="flex-row items-center gap-2">
+                <View
+                  className={isWeb ? 'web-dot-ping' : undefined}
+                  style={{
+                    width: 8,
+                    height: 8,
+                    borderRadius: 999,
+                    backgroundColor: '#C24B27',
+                  }}
+                />
+                <Text className="font-mono-bold text-[10px] tracking-[0.7px] text-terracotta uppercase">
+                  Live Voice · Saaras v4
+                </Text>
+              </View>
+              <MiniWaveform color="#C24B27" scale={0.9} />
+            </View>
+
+            <Animated.View style={cardAnimStyle} className="gap-2.5">
+              <View className="flex-row items-center justify-between">
+                <View className="flex-row items-center gap-2">
+                  <Text className="font-title-italic text-label-lg text-primary">
+                    {current.index}
+                  </Text>
+                  <MonoBadge label={current.chapter} />
+                  <MonoBadge label={current.tag} tone="surface" />
+                </View>
+                <View className="flex-row items-center gap-1 px-2 py-0.5 rounded-full bg-terracotta-soft">
+                  <Mic size={10} color="#C24B27" />
+                  <Text className="font-mono-bold text-[9px] text-on-terracotta-soft uppercase">
+                    {current.langBadge}
+                  </Text>
+                </View>
+              </View>
+
+              <Text
+                className="font-headline-italic text-title-md text-ink leading-[25px]"
+                style={{ minHeight: 50 }}
+              >
+                {current.quote}
+              </Text>
+
+              <Text className="font-mono text-[10px] text-muted">
+                {current.book} · {current.meta}
+              </Text>
+            </Animated.View>
+
+            {/* Interactive slide switcher pills */}
+            <View className="flex-row items-center gap-2 pt-1">
+              {SAMPLE_THOUGHTS.map((s, idx) => {
+                const active = idx === activeSlide;
+                return (
+                  <Pressable
+                    key={s.langBadge}
+                    onPress={() => setActiveSlide(idx)}
+                    accessibilityLabel={`Show ${s.langBadge} example`}
+                    className={isWeb ? 'web-btn' : undefined}
+                    style={{
+                      height: 5,
+                      width: active ? 28 : 10,
+                      borderRadius: 999,
+                      backgroundColor: active ? '#C24B27' : '#D8CFC0',
+                    }}
+                  />
+                );
+              })}
+            </View>
+          </View>
+        </View>
+      </View>
+
+      {/* Footer Feature Chips */}
+      <View
+        className={`flex-row flex-wrap items-center gap-3 ${
+          isWeb ? 'web-stagger-5' : ''
+        }`}
+        style={{ zIndex: 2 }}
+      >
+        {['22+ Indian Languages', 'Anti-Spoiler Lock', 'Grounded Reviews'].map(
+          (feat) => (
+            <View
+              key={feat}
+              className="px-3 py-1.5 rounded-full border border-on-inverse/20"
+              style={{ backgroundColor: 'rgba(255,253,248,0.06)' }}
+            >
+              <Text className="font-mono text-[10px] tracking-[0.4px] text-primary-soft">
+                {feat}
+              </Text>
+            </View>
+          )
+        )}
+      </View>
+    </View>
+  );
+}
+
+/**
+ * Animated Mobile Auth top header with ambient paper warmth, pulsing monogram,
+ * animated Ochre rule, and compact multilingual voice pill strip.
+ */
+export function AuthMobileHeader() {
+  return (
+    <View className="gap-gutter-md" style={{ position: 'relative' }}>
+      <View
+        pointerEvents="none"
+        className={isWeb ? 'web-orb-a' : undefined}
+        style={{
+          position: 'absolute',
+          top: -60,
+          right: -50,
+          width: 190,
+          height: 190,
+          borderRadius: 999,
+          backgroundColor: 'rgba(212, 161, 72, 0.16)',
+          ...(isWeb ? ({ filter: 'blur(44px)' } as object) : {}),
+        }}
+      />
+      <View
+        className={`flex-row items-center gap-gutter-sm ${
+          isWeb ? 'web-stagger-1' : ''
+        }`}
+      >
+        <PulsingMonogram size={44} />
+        <View className="flex-1 min-w-0">
+          <Text className="font-headline text-headline-md text-ink">Theia</Text>
+          <Text className="font-mono text-[10px] tracking-[1px] text-muted uppercase">
+            Reading Companion
+          </Text>
+        </View>
+        <View className="flex-row items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-surface border border-line">
+          <MiniWaveform color="#C24B27" scale={0.72} />
+          <Text className="font-mono-bold text-[9px] text-terracotta uppercase">
+            22+
+          </Text>
+        </View>
+      </View>
+
+      <View
+        className={isWeb ? 'web-line-draw' : undefined}
+        style={{
+          width: 48,
+          height: 2.5,
+          backgroundColor: '#D4A148',
+          borderRadius: 999,
+        }}
+      />
+      <Text
+        className={`font-headline text-display-lg-mobile text-ink leading-[34px] ${
+          isWeb ? 'web-stagger-2' : ''
+        }`}
+      >
+        Remember every chapter in your own voice.
+      </Text>
+      <Text
+        className={`font-body text-body-md text-ink-2 ${
+          isWeb ? 'web-stagger-3' : ''
+        }`}
+      >
+        Capture thoughts in English, Bengali, Hindi, or any Indian language—with spoiler-free recaps and grounded reviews.
+      </Text>
+    </View>
+  );
+}
+
+interface AnimatedAuthCardProps {
+  authMode: 'login' | 'register';
+  onChangeMode: (mode: 'login' | 'register') => void;
+  displayName: string;
+  onChangeDisplayName: (v: string) => void;
+  email: string;
+  onChangeEmail: (v: string) => void;
+  password: string;
+  onChangePassword: (v: string) => void;
+  showPassword: boolean;
+  onTogglePassword: () => void;
+  signingIn: boolean;
+  canSubmit: boolean;
+  error: string | null;
+  onSubmit: () => void;
+}
+
+/**
+ * Premium Auth Card with:
+ * - Spring-animated sliding segmented control (Sign In <-> Create Account)
+ * - Animated Name field reveal on Create Account
+ * - Tactile focus halos on inputs
+ * - Shimmering primary CTA with press spring & arrow nudge
+ * - Horizontal shake feedback on error
+ */
+export function AnimatedAuthCard({
+  authMode,
+  onChangeMode,
+  displayName,
+  onChangeDisplayName,
+  email,
+  onChangeEmail,
+  password,
+  onChangePassword,
+  showPassword,
+  onTogglePassword,
+  signingIn,
+  canSubmit,
+  error,
+  onSubmit,
+}: AnimatedAuthCardProps) {
+  const reduced = useReducedMotion();
+  const [focusedField, setFocusedField] = useState<
+    'name' | 'email' | 'password' | null
+  >(null);
+  const [trackWidth, setTrackWidth] = useState(0);
+
+  // Sliding segmented thumb
+  const thumbX = useSharedValue(0);
+  // Error shake
+  const shakeX = useSharedValue(0);
+  // Name field reveal
+  const nameOpacity = useSharedValue(authMode === 'register' ? 1 : 0);
+  const nameShift = useSharedValue(authMode === 'register' ? 0 : -8);
+  // Heading crossfade
+  const copyOpacity = useSharedValue(1);
+  // Card entrance on native
+  const cardEnterOpacity = useSharedValue(reduced || isWeb ? 1 : 0);
+  const cardEnterY = useSharedValue(reduced || isWeb ? 0 : 18);
+
+  useEffect(() => {
+    if (reduced || isWeb) return;
+    cardEnterOpacity.set(
+      withDelay(100, withTiming(1, { duration: 420, easing: EASE_OUT_EDITORIAL }))
+    );
+    cardEnterY.set(
+      withDelay(100, withTiming(0, { duration: 420, easing: EASE_OUT_EDITORIAL }))
+    );
+  }, [cardEnterOpacity, cardEnterY, reduced]);
+
+  useEffect(() => {
+    const target = authMode === 'register' && trackWidth > 0 ? (trackWidth - 8) / 2 : 0;
+    if (reduced) {
+      thumbX.set(target);
+    } else {
+      thumbX.set(
+        withSpring(target, {
+          damping: 20,
+          stiffness: 220,
+          mass: 0.8,
+          reduceMotion: ReduceMotion.System,
+        })
+      );
+    }
+
+    nameOpacity.set(
+      withTiming(authMode === 'register' ? 1 : 0, {
+        duration: 240,
+        easing: EASE_OUT_EDITORIAL,
+      })
+    );
+    nameShift.set(
+      withTiming(authMode === 'register' ? 0 : -8, {
+        duration: 240,
+        easing: EASE_OUT_EDITORIAL,
+      })
+    );
+    copyOpacity.set(0.25);
+    copyOpacity.set(
+      withTiming(1, { duration: 260, easing: EASE_OUT_EDITORIAL })
+    );
+  }, [authMode, copyOpacity, nameOpacity, nameShift, reduced, thumbX, trackWidth]);
+
+  useEffect(() => {
+    if (!error || reduced) return;
+    shakeX.set(
+      withSequence(
+        withTiming(-7, { duration: 55 }),
+        withTiming(6, { duration: 55 }),
+        withTiming(-4, { duration: 55 }),
+        withTiming(3, { duration: 55 }),
+        withTiming(0, { duration: 55 })
+      )
+    );
+  }, [error, reduced, shakeX]);
+
+  const cardAnimStyle = useAnimatedStyle(() => ({
+    opacity: cardEnterOpacity.get(),
+    transform: [{ translateY: cardEnterY.get() }, { translateX: shakeX.get() }],
+  }));
+
+  const thumbStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: thumbX.get() }],
+  }));
+
+  const nameAnimStyle = useAnimatedStyle(() => ({
+    opacity: nameOpacity.get(),
+    transform: [{ translateY: nameShift.get() }],
+  }));
+
+  const copyAnimStyle = useAnimatedStyle(() => ({
+    opacity: copyOpacity.get(),
+  }));
+
+  const handleTrackLayout = (e: LayoutChangeEvent) => {
+    const w = e.nativeEvent.layout.width;
+    setTrackWidth(w);
+    if (authMode === 'register') {
+      thumbX.set((w - 8) / 2);
+    }
+  };
+
+  const inputHalo = (field: 'name' | 'email' | 'password') => ({
+    borderColor: focusedField === field ? '#183834' : '#EAE1D1',
+    backgroundColor: focusedField === field ? '#FFFDF8' : '#F6EFE2',
+    ...(focusedField === field && !isWeb
+      ? {
+          shadowColor: '#183834',
+          shadowOpacity: 0.12,
+          shadowRadius: 6,
+          shadowOffset: { width: 0, height: 2 },
+        }
+      : {}),
+  });
+
+  return (
+    <View
+      className={isWeb ? 'web-fade-scale w-full' : 'w-full'}
+      style={{ maxWidth: 452, position: 'relative' }}
+    >
+      {/* Subtle ambient paper glow behind the card on desktop */}
+      {isWeb && (
+        <View
+          pointerEvents="none"
+          className="web-orb-b"
+          style={{
+            position: 'absolute',
+            inset: -28,
+            borderRadius: 36,
+            backgroundColor: 'rgba(212, 161, 72, 0.12)',
+            ...({ filter: 'blur(36px)' } as object),
+          }}
+        />
+      )}
+
+      <Animated.View
+        style={[
+          cardAnimStyle,
+          {
+            shadowColor: '#122B28',
+            shadowOpacity: 0.08,
+            shadowRadius: 24,
+            shadowOffset: { width: 0, height: 10 },
+            elevation: 3,
+          },
+        ]}
+        className={`bg-surface border border-line rounded-xl p-gutter-xl gap-gutter-md w-full ${
+          error && isWeb ? 'web-shake' : ''
+        }`}
+      >
+        {/* Dynamic Header Copy */}
+        <Animated.View style={copyAnimStyle} className="gap-1">
+          <View className="flex-row items-center gap-2">
+            <Text className="font-headline text-headline-md text-ink">
+              {authMode === 'login' ? 'Welcome back' : 'Create your desk'}
+            </Text>
+            {authMode === 'register' && (
+              <View className="px-2 py-0.5 rounded-full bg-primary-soft border border-primary/20">
+                <Text className="font-mono-bold text-[9px] text-primary uppercase">
+                  New
+                </Text>
+              </View>
+            )}
+          </View>
+          <Text className="font-body text-body-sm text-ink-2">
+            {authMode === 'login'
+              ? 'Sign in to jump straight back to your Reading Desk.'
+              : 'Next, you will pick your language, genres, and opening shelf.'}
+          </Text>
+        </Animated.View>
+
+        {/* Spring-Animated Sliding Segmented Control */}
+        <View
+          onLayout={handleTrackLayout}
+          className="flex-row bg-surface-2 rounded-lg p-1 border border-line"
+          style={{ position: 'relative' }}
+        >
+          {trackWidth > 0 && (
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                thumbStyle,
+                {
+                  position: 'absolute',
+                  top: 4,
+                  left: 4,
+                  bottom: 4,
+                  width: (trackWidth - 8) / 2,
+                  borderRadius: 6,
+                  backgroundColor: '#FFFDF8',
+                  borderWidth: 1,
+                  borderColor: 'rgba(24, 56, 52, 0.16)',
+                  shadowColor: '#183834',
+                  shadowOpacity: 0.08,
+                  shadowRadius: 6,
+                  shadowOffset: { width: 0, height: 2 },
+                },
+              ]}
+            />
+          )}
+          <Pressable
+            onPress={() => onChangeMode('login')}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: authMode === 'login' }}
+            className="flex-1 py-2.5 rounded-md items-center justify-center"
+            style={{ zIndex: 1 }}
+          >
+            <Text
+              className={`font-label text-label-md ${
+                authMode === 'login' ? 'text-primary' : 'text-ink-2'
+              }`}
+            >
+              Sign In
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={() => onChangeMode('register')}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: authMode === 'register' }}
+            className="flex-1 py-2.5 rounded-md items-center justify-center"
+            style={{ zIndex: 1 }}
+          >
+            <Text
+              className={`font-label text-label-md ${
+                authMode === 'register' ? 'text-primary' : 'text-ink-2'
+              }`}
+            >
+              Create Account
+            </Text>
+          </Pressable>
+        </View>
+
+        {/* Animated Name Field (Create Account only) */}
+        {authMode === 'register' && (
+          <Animated.View style={nameAnimStyle} className="gap-1.5">
+            <Text className="font-mono-bold text-[10px] tracking-[0.8px] text-muted uppercase">
+              Name
+            </Text>
+            <View
+              className={`border rounded-md px-gutter-md ${
+                isWeb ? 'web-input-shell' : ''
+              }`}
+              style={inputHalo('name')}
+            >
+              <TextInput
+                value={displayName}
+                onChangeText={onChangeDisplayName}
+                onFocus={() => setFocusedField('name')}
+                onBlur={() => setFocusedField(null)}
+                placeholder="Your name"
+                placeholderTextColor="#6E6B63"
+                autoCapitalize="words"
+                className="font-body text-body-md text-ink py-3"
+                style={isWeb ? ({ outlineStyle: 'none' } as object) : undefined}
+              />
+            </View>
+          </Animated.View>
+        )}
+
+        {/* Email Field */}
+        <View className="gap-1.5">
+          <Text className="font-mono-bold text-[10px] tracking-[0.8px] text-muted uppercase">
+            Email
+          </Text>
+          <View
+            className={`border rounded-md px-gutter-md ${
+              isWeb ? 'web-input-shell' : ''
+            }`}
+            style={inputHalo('email')}
+          >
+            <TextInput
+              value={email}
+              onChangeText={onChangeEmail}
+              onFocus={() => setFocusedField('email')}
+              onBlur={() => setFocusedField(null)}
+              placeholder="you@example.com"
+              placeholderTextColor="#6E6B63"
+              autoCapitalize="none"
+              keyboardType="email-address"
+              className="font-body text-body-md text-ink py-3"
+              style={isWeb ? ({ outlineStyle: 'none' } as object) : undefined}
+            />
+          </View>
+        </View>
+
+        {/* Password Field */}
+        <View className="gap-1.5">
+          <Text className="font-mono-bold text-[10px] tracking-[0.8px] text-muted uppercase">
+            Password
+          </Text>
+          <View
+            className={`flex-row items-center border rounded-md px-gutter-md ${
+              isWeb ? 'web-input-shell' : ''
+            }`}
+            style={inputHalo('password')}
+          >
+            <TextInput
+              value={password}
+              onChangeText={onChangePassword}
+              onFocus={() => setFocusedField('password')}
+              onBlur={() => setFocusedField(null)}
+              placeholder={
+                authMode === 'register' ? 'At least 6 characters' : 'Enter password'
+              }
+              placeholderTextColor="#6E6B63"
+              secureTextEntry={!showPassword}
+              onSubmitEditing={onSubmit}
+              className="flex-1 font-body text-body-md text-ink py-3"
+              style={isWeb ? ({ outlineStyle: 'none' } as object) : undefined}
+            />
+            <Pressable
+              onPress={onTogglePassword}
+              hitSlop={8}
+              className={`pl-2 py-2 ${isWeb ? 'web-btn' : ''}`}
+            >
+              {showPassword ? (
+                <EyeOff size={17} color="#5B5952" />
+              ) : (
+                <Eye size={17} color="#5B5952" />
+              )}
+            </Pressable>
+          </View>
+        </View>
+
+        {error && (
+          <View className="bg-terracotta-soft border border-terracotta/30 rounded-md px-gutter-md py-2.5">
+            <Text className="font-body text-body-sm text-on-terracotta-soft">
+              {error}
+            </Text>
+          </View>
+        )}
+
+        {/* Shimmering Primary CTA */}
+        <EditorialPress
+          onPress={onSubmit}
+          disabled={!canSubmit}
+          className={`py-3.5 rounded-md flex-row items-center justify-center gap-2 ${
+            canSubmit
+              ? isWeb
+                ? 'bg-primary web-cta-shimmer'
+                : 'bg-primary'
+              : 'bg-line'
+          }`}
+        >
+          {signingIn ? (
+            <ActivityIndicator color="#FFFDF8" />
+          ) : (
+            <>
+              <Text
+                className={`font-label text-label-lg ${
+                  canSubmit ? 'text-on-primary' : 'text-muted'
+                }`}
+              >
+                {authMode === 'register' ? 'Continue to Setup' : 'Sign In'}
+              </Text>
+              <ArrowRight
+                size={16}
+                color={canSubmit ? '#FFFDF8' : '#6E6B63'}
+                strokeWidth={2.2}
+              />
+            </>
+          )}
+        </EditorialPress>
+
+        {/* Subtle reassurance footer */}
+        <View className="flex-row items-center justify-center gap-1.5 pt-1">
+          <Sparkles size={12} color="#C24B27" />
+          <Text className="font-body text-[12px] text-muted text-center">
+            {authMode === 'login'
+              ? 'Returning readers skip onboarding & land on your desk'
+              : 'Quick 3-step setup right after account creation'}
+          </Text>
+        </View>
+      </Animated.View>
+    </View>
+  );
+}

@@ -18,6 +18,10 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BookCover } from '../components/BookCover';
 import { LanguagePickerModal } from '../components/LanguagePicker';
+import {
+  AnimatedProgressBar,
+  StaggeredEntrance,
+} from '../components/Motion';
 import { RecommendedBookDetailModal } from '../components/RecommendedBookDetailModal';
 import {
   GENRE_OPTIONS,
@@ -246,11 +250,18 @@ export default function OnboardingScreen() {
             );
           })}
         </View>
+
+        <AnimatedProgressBar
+          progress={step / 3}
+          trackColor="#EAE1D1"
+          fillColor="#183834"
+          height={5}
+        />
       </View>
 
       {/* Step 1: Preferred AI Response Language */}
       {step === 1 && (
-        <View className="gap-5">
+        <StaggeredEntrance key="onboard-step-1" offsetY={12} className="gap-5">
           <View className="gap-1.5">
             <Text className="font-headline text-display-lg-mobile text-ink leading-[34px]">
               Which language should Theia speak with you?
@@ -268,7 +279,7 @@ export default function OnboardingScreen() {
                   key={opt.code}
                   onPress={() => setSelectedLang(opt.code)}
                   style={{ width: isDesktopWeb ? '18.2%' : '48%' }}
-                  className={`p-3.5 rounded-lg border gap-1.5 ${
+                  className={`web-card-hover web-btn p-3.5 rounded-lg border gap-1.5 ${
                     selected
                       ? 'bg-primary border-primary'
                       : 'bg-background border-line active:bg-surface-2'
@@ -332,7 +343,7 @@ export default function OnboardingScreen() {
             <Pressable
               onPress={() => void handleContinueFromLanguage()}
               disabled={savingLang}
-              className="flex-row items-center gap-2 px-6 py-3.5 rounded-md bg-primary active:opacity-90"
+              className="web-btn web-cta-shimmer flex-row items-center gap-2 px-6 py-3.5 rounded-md bg-primary active:opacity-90"
             >
               {savingLang ? (
                 <ActivityIndicator color="#FFFDF8" size="small" />
@@ -346,12 +357,12 @@ export default function OnboardingScreen() {
               )}
             </Pressable>
           </View>
-        </View>
+        </StaggeredEntrance>
       )}
 
       {/* Step 2: Favorite Reading Genres */}
       {step === 2 && (
-        <View className="gap-5">
+        <StaggeredEntrance key="onboard-step-2" offsetY={12} className="gap-5">
           <View className="flex-row items-start justify-between gap-3">
             <View className="gap-1.5 flex-1 min-w-0">
               <Text className="font-headline text-display-lg-mobile text-ink leading-[34px]">
@@ -376,7 +387,7 @@ export default function OnboardingScreen() {
                   key={genre.id}
                   onPress={() => toggleGenre(genre.id)}
                   style={{ width: isDesktopWeb ? '31.8%' : '48%' }}
-                  className={`p-3.5 rounded-lg border gap-1 ${
+                  className={`web-card-hover web-btn p-3.5 rounded-lg border gap-1 ${
                     selected
                       ? 'bg-primary border-primary'
                       : 'bg-background border-line active:bg-surface-2'
@@ -421,7 +432,7 @@ export default function OnboardingScreen() {
 
             <Pressable
               onPress={handleContinueFromGenres}
-              className={`flex-row items-center gap-2 py-3.5 rounded-md bg-primary active:opacity-90 ${
+              className={`web-btn web-cta-shimmer flex-row items-center gap-2 py-3.5 rounded-md bg-primary active:opacity-90 ${
                 isDesktopWeb ? 'px-6' : 'px-4'
               }`}
             >
@@ -431,12 +442,12 @@ export default function OnboardingScreen() {
               <ArrowRight size={16} color="#FFFDF8" strokeWidth={2.2} />
             </Pressable>
           </View>
-        </View>
+        </StaggeredEntrance>
       )}
 
       {/* Step 3: Case 1 Book Recommendations UI */}
       {step === 3 && (
-        <View className="gap-5">
+        <StaggeredEntrance key="onboard-step-3" offsetY={12} className="gap-5">
           <View className="gap-2">
             <View className="flex-row items-center gap-2 flex-wrap">
               <View className="flex-row items-center gap-1 px-2.5 py-1 rounded-full bg-primary-soft border border-primary/25">
@@ -572,7 +583,7 @@ export default function OnboardingScreen() {
 
             <Pressable
               onPress={handleFinish}
-              className={`flex-row items-center gap-2 py-3.5 rounded-md bg-inverse active:opacity-90 ${
+              className={`web-btn web-cta-shimmer flex-row items-center gap-2 py-3.5 rounded-md bg-inverse active:opacity-90 ${
                 isDesktopWeb ? 'px-6' : 'px-4'
               }`}
             >
@@ -582,7 +593,7 @@ export default function OnboardingScreen() {
               <ArrowRight size={16} color="#FFFDF8" strokeWidth={2.2} />
             </Pressable>
           </View>
-        </View>
+        </StaggeredEntrance>
       )}
     </View>
   );

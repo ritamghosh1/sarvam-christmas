@@ -171,7 +171,7 @@ export function AppShell({
                   <Pressable
                     key={item.key}
                     onPress={item.onPress}
-                    className={`web-btn flex-row items-center justify-between px-3 py-2.5 rounded-md border ${
+                    className={`web-nav-pill flex-row items-center justify-between px-3 py-2.5 rounded-md border ${
                       isActive
                         ? 'bg-primary-soft border-primary/25'
                         : 'bg-transparent border-transparent hover:bg-surface-2'
@@ -286,7 +286,7 @@ export function AppShell({
         {/* Main Wide Web Canvas */}
         <View className="flex-1 bg-background">
           <View
-            className="flex-1"
+            className="flex-1 web-fade-in"
             style={{
               width: '100%',
               maxWidth: 1120,

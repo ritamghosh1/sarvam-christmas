@@ -3,7 +3,7 @@
 @keyframes theia-fade-up {
   from {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(14px);
   }
   to {
     opacity: 1;
@@ -11,14 +11,132 @@
   }
 }
 
+@keyframes theia-fade-in-scale {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 @keyframes theia-breathe {
   0%, 100% {
     transform: scale(1);
-    opacity: 0.9;
+    opacity: 0.92;
   }
   50% {
     transform: scale(1.045);
     opacity: 1;
+  }
+}
+
+@keyframes theia-orb-drift-a {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.34;
+  }
+  33% {
+    transform: translate3d(-32px, 28px, 0) scale(1.12);
+    opacity: 0.48;
+  }
+  66% {
+    transform: translate3d(18px, -22px, 0) scale(0.96);
+    opacity: 0.30;
+  }
+}
+
+@keyframes theia-orb-drift-b {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.28;
+  }
+  40% {
+    transform: translate3d(38px, -26px, 0) scale(1.14);
+    opacity: 0.42;
+  }
+  75% {
+    transform: translate3d(-20px, 20px, 0) scale(0.94);
+    opacity: 0.24;
+  }
+}
+
+@keyframes theia-glyph-float {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) rotate(-3deg);
+    opacity: 0.06;
+  }
+  50% {
+    transform: translate3d(0, -18px, 0) rotate(3deg);
+    opacity: 0.13;
+  }
+}
+
+@keyframes theia-card-float {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -7px, 0);
+  }
+}
+
+@keyframes theia-wave-bar {
+  0%, 100% {
+    transform: scaleY(0.28);
+    opacity: 0.7;
+  }
+  50% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+@keyframes theia-ring-pulse {
+  0% {
+    transform: scale(0.92);
+    opacity: 0.65;
+  }
+  70% {
+    transform: scale(1.42);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.42);
+    opacity: 0;
+  }
+}
+
+@keyframes theia-dot-ping {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.35);
+    opacity: 0.55;
+  }
+}
+
+@keyframes theia-line-draw {
+  from {
+    transform: scaleX(0);
+    opacity: 0.3;
+  }
+  to {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+}
+
+@keyframes theia-cta-shimmer {
+  0% {
+    background-position: -180% 0;
+  }
+  100% {
+    background-position: 220% 0;
   }
 }
 
@@ -31,39 +149,193 @@
   }
 }
 
+@keyframes theia-shake {
+  0%, 100% { transform: translateX(0); }
+  18% { transform: translateX(-7px); }
+  36% { transform: translateX(6px); }
+  54% { transform: translateX(-4px); }
+  72% { transform: translateX(3px); }
+  90% { transform: translateX(-1px); }
+}
+
 .web-fade-in {
-  animation: theia-fade-up 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: theia-fade-up 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.web-fade-scale {
+  animation: theia-fade-in-scale 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.web-stagger-1 {
+  animation: theia-fade-up 520ms cubic-bezier(0.22, 1, 0.36, 1) 60ms both;
+}
+
+.web-stagger-2 {
+  animation: theia-fade-up 540ms cubic-bezier(0.22, 1, 0.36, 1) 140ms both;
+}
+
+.web-stagger-3 {
+  animation: theia-fade-up 560ms cubic-bezier(0.22, 1, 0.36, 1) 220ms both;
+}
+
+.web-stagger-4 {
+  animation: theia-fade-up 580ms cubic-bezier(0.22, 1, 0.36, 1) 300ms both;
+}
+
+.web-stagger-5 {
+  animation: theia-fade-up 600ms cubic-bezier(0.22, 1, 0.36, 1) 380ms both;
+}
+
+.web-orb-a {
+  animation: theia-orb-drift-a 16s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.web-orb-b {
+  animation: theia-orb-drift-b 20s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.web-glyph-float-a {
+  animation: theia-glyph-float 10s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.web-glyph-float-b {
+  animation: theia-glyph-float 13s ease-in-out 1.8s infinite;
+  will-change: transform, opacity;
+}
+
+.web-glyph-float-c {
+  animation: theia-glyph-float 11.5s ease-in-out 3.2s infinite;
+  will-change: transform, opacity;
+}
+
+.web-card-float {
+  animation: theia-card-float 6.2s ease-in-out infinite;
+  will-change: transform;
+}
+
+.web-card-float:hover {
+  animation-play-state: paused;
+}
+
+.web-ring-pulse {
+  animation: theia-ring-pulse 2.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.web-dot-ping {
+  animation: theia-dot-ping 1.6s ease-in-out infinite;
+}
+
+.web-line-draw {
+  transform-origin: left center;
+  animation: theia-line-draw 720ms cubic-bezier(0.22, 1, 0.36, 1) 180ms both;
+}
+
+.web-wave-bar {
+  transform-origin: center center;
+  animation: theia-wave-bar 1.25s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.web-shake {
+  animation: theia-shake 380ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
 }
 
 .web-card-hover {
   transition:
-    transform 190ms cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 190ms cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 160ms ease;
+    transform 210ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 210ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 170ms ease,
+    background-color 170ms ease;
 }
 
 .web-card-hover:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 14px 30px rgba(24, 56, 52, 0.10), 0 2px 6px rgba(24, 56, 52, 0.04);
-  border-color: rgba(24, 56, 52, 0.32);
+  transform: translateY(-2.5px);
+  box-shadow: 0 16px 34px rgba(24, 56, 52, 0.11), 0 3px 8px rgba(24, 56, 52, 0.05);
+  border-color: rgba(24, 56, 52, 0.34);
 }
 
 .web-btn {
   transition:
-    transform 140ms cubic-bezier(0.22, 1, 0.36, 1),
-    filter 140ms ease,
-    background-color 150ms ease,
-    border-color 150ms ease;
+    transform 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 150ms ease,
+    box-shadow 180ms ease,
+    background-color 160ms ease,
+    border-color 160ms ease;
   cursor: pointer;
 }
 
 .web-btn:hover {
-  transform: translateY(-1px);
-  filter: brightness(0.97);
+  transform: translateY(-1.5px);
+  filter: brightness(0.98);
 }
 
 .web-btn:active {
-  transform: scale(0.98);
+  transform: scale(0.975);
+}
+
+.web-cta-shimmer {
+  position: relative;
+  overflow: hidden;
+  background-image: linear-gradient(
+    115deg,
+    #183834 0%,
+    #183834 36%,
+    #265650 48%,
+    #316961 52%,
+    #183834 64%,
+    #183834 100%
+  );
+  background-size: 260% 100%;
+  animation: theia-cta-shimmer 4.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  box-shadow: 0 8px 22px rgba(24, 56, 52, 0.22);
+}
+
+.web-cta-shimmer:hover {
+  transform: translateY(-1.5px);
+  box-shadow: 0 12px 28px rgba(24, 56, 52, 0.30);
+}
+
+.web-input-shell {
+  transition:
+    border-color 180ms ease,
+    box-shadow 180ms ease,
+    background-color 180ms ease;
+}
+
+.web-input-shell:focus-within {
+  border-color: #183834 !important;
+  background-color: #fffdf8 !important;
+  box-shadow: 0 0 0 3.5px rgba(24, 56, 52, 0.12), 0 4px 12px rgba(24, 56, 52, 0.06);
+}
+
+.web-nav-pill {
+  transition:
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 170ms ease,
+    border-color 170ms ease,
+    color 160ms ease;
+  cursor: pointer;
+}
+
+.web-nav-pill:hover {
+  transform: translateX(3px);
+}
+
+.web-filter-pill {
+  transition:
+    transform 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 160ms ease,
+    border-color 160ms ease,
+    box-shadow 160ms ease;
+  cursor: pointer;
+}
+
+.web-filter-pill:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 10px rgba(24, 56, 52, 0.08);
 }
 
 .web-btn:focus-visible,
@@ -100,16 +372,39 @@ textarea:focus-visible {
 
 @media (prefers-reduced-motion: reduce) {
   .web-fade-in,
+  .web-fade-scale,
+  .web-stagger-1,
+  .web-stagger-2,
+  .web-stagger-3,
+  .web-stagger-4,
+  .web-stagger-5,
+  .web-orb-a,
+  .web-orb-b,
+  .web-glyph-float-a,
+  .web-glyph-float-b,
+  .web-glyph-float-c,
+  .web-card-float,
+  .web-ring-pulse,
+  .web-dot-ping,
+  .web-line-draw,
+  .web-wave-bar,
+  .web-shake,
+  .web-cta-shimmer,
   .web-breathe {
     animation: none !important;
   }
   .web-card-hover,
-  .web-btn {
+  .web-btn,
+  .web-nav-pill,
+  .web-filter-pill,
+  .web-input-shell {
     transition: none !important;
   }
   .web-card-hover:hover,
   .web-btn:hover,
-  .web-btn:active {
+  .web-btn:active,
+  .web-nav-pill:hover,
+  .web-filter-pill:hover {
     transform: none !important;
   }
 }
