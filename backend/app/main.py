@@ -1,6 +1,7 @@
 import base64
 import hmac
 import ipaddress
+import jwt
 import re
 import time
 from contextlib import asynccontextmanager
@@ -76,6 +77,7 @@ from app.schemas import (
     RegisterRequest,
     ReviseDraftRequest,
     SuggestRatingOut,
+    TelemetryBatchRequest,
     TrackerGoalPatch,
     TrackerSummaryOut,
     TranslateRequest,
@@ -481,6 +483,7 @@ async def dev_login(
 @app.post("/v1/auth/register", response_model=AuthResponse, status_code=status.HTTP_201_CREATED)
 async def register(
     body: RegisterRequest,
+    request: Request,
     x_invite_code: str | None = Header(default=None, alias="X-Invite-Code"),
     db: AsyncSession = Depends(get_db),
 ):
@@ -544,15 +547,27 @@ async def register(
     profile = await _build_user_profile(db, user.id)
     assert profile is not None
     token = create_access_token(user.id)
+    anon_id = (request.headers.get("x-anon-id") or "").strip()[:64]
+    enqueue_telemetry_event(
+        event_type="product",
+        name="register_succeeded",
+        status="ok",
+        user_id=user.id,
+        platform=_detect_client_platform(request),
+        meta={"anon_id": anon_id} if anon_id else {},
+    )
     return AuthResponse(access_token=token, user_id=user.id, user=profile)
 
 
 @app.post("/v1/auth/login", response_model=AuthResponse)
 async def login(
     body: LoginRequest,
+    request: Request,
     db: AsyncSession = Depends(get_db),
 ):
     """Authenticate an existing reader with email & password."""
+    anon_id = (request.headers.get("x-anon-id") or "").strip()[:64]
+    platform = _detect_client_platform(request)
     normalized_email = body.email.strip().lower()
     user = (
         await db.execute(select(User).where(User.email == normalized_email))
@@ -561,6 +576,14 @@ async def login(
     candidate_hash = user.password_hash if (user is not None and user.password_hash) else _DUMMY_PASSWORD_HASH
     password_ok = verify_password(body.password, candidate_hash)
     if user is None or not user.password_hash or not password_ok:
+        enqueue_telemetry_event(
+            event_type="product",
+            name="login_failed",
+            status="error",
+            platform=platform,
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            meta={"anon_id": anon_id} if anon_id else {},
+        )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password.",
@@ -569,7 +592,49 @@ async def login(
     profile = await _build_user_profile(db, user.id)
     assert profile is not None
     token = create_access_token(user.id)
+    enqueue_telemetry_event(
+        event_type="product",
+        name="login_succeeded",
+        status="ok",
+        user_id=user.id,
+        platform=platform,
+        meta={"anon_id": anon_id} if anon_id else {},
+    )
     return AuthResponse(access_token=token, user_id=user.id, user=profile)
+
+
+@app.post("/v1/telemetry/events", status_code=status.HTTP_202_ACCEPTED)
+async def ingest_product_telemetry(
+    body: TelemetryBatchRequest,
+    request: Request,
+):
+    """Accept allowlisted batched funnel & feature events (anonymous pre-login safe).
+
+    Derives `user_id` strictly from verified Bearer JWT when present — never trusts
+    client-supplied user IDs. Rate-limited per IP (30 req / 60s).
+    """
+    verified_user_id = _extract_telemetry_user_id(request)
+    platform = body.platform or _detect_client_platform(request)
+    anon_id = (body.anon_id or request.headers.get("x-anon-id") or "").strip()[:64]
+
+    for ev in body.events:
+        meta: dict[str, Any] = {}
+        if anon_id:
+            meta["anon_id"] = anon_id
+        for k, v in (ev.meta or {}).items():
+            key = str(k)[:48]
+            if key in ("route", "mode", "source", "platform_target", "step"):
+                meta[key] = v[:120] if isinstance(v, str) else v
+        enqueue_telemetry_event(
+            event_type="product",
+            name=ev.name,
+            status="ok",
+            user_id=verified_user_id,
+            book_id=ev.book_id,
+            platform=platform,
+            meta=meta,
+        )
+    return {"ok": True, "accepted": len(body.events)}
 
 
 def _tts_lang_for_preference(pref: str | None) -> str:

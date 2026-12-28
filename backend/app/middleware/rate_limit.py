@@ -40,6 +40,7 @@ class RateLimitResult:
 BUCKET_LIMITS: dict[str, tuple[int, float]] = {
     "health": (60, 60.0),
     "auth": (15, 60.0),
+    "telemetry": (30, 60.0),
     "ai": (30, 60.0),
     "default": (120, 60.0),
 }
@@ -58,6 +59,8 @@ def classify_bucket(path: str) -> str | None:
         return None
     if path in ("/v1/auth/login", "/v1/auth/register"):
         return "auth"
+    if path == "/v1/telemetry/events":
+        return "telemetry"
     if (
         path == "/v1/intake/turn"
         or path.startswith(("/v1/recommendations/", "/v1/sarvam/"))
@@ -91,8 +94,8 @@ def _extract_client_ip(request: Request) -> str:
 
 
 def _extract_client_key(request: Request, bucket: str) -> str:
-    # Auth and health endpoints are always keyed strictly by IP.
-    if bucket not in ("auth", "health"):
+    # Auth, health, and anonymous telemetry endpoints are always keyed strictly by IP.
+    if bucket not in ("auth", "health", "telemetry"):
         auth_header = request.headers.get("authorization") or ""
         if auth_header.lower().startswith("bearer "):
             token = auth_header[7:].strip()

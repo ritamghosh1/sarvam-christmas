@@ -10,12 +10,19 @@ import logging
 import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID, uuid4
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.agents.book_mode import (
+    MODE_PROMPT_BLOCKS,
+    build_recap_summary,
+    classify_reading_mode,
+    format_last_chatted_ago,
+)
 from app.agents.gate import evaluate_followup_gate
 from app.models import Book, BookMemory
 from app.schemas import BookOut, IntakeTurnResponse, IntakeUpdate
@@ -64,6 +71,11 @@ INTAKE_TOOLS: list[dict[str, Any]] = [
                         "type": "integer",
                         "minimum": 1,
                         "description": "Starting chapter number (defaults to 1)",
+                    },
+                    "reading_mode": {
+                        "type": "string",
+                        "enum": ["fiction", "nonfiction", "academic"],
+                        "description": "Optional reading mode if clear from context (fiction, nonfiction, or academic/paper).",
                     },
                 },
                 "required": ["title"],
@@ -157,6 +169,7 @@ async def _handle_list_active_books(db: AsyncSession, user_id: UUID) -> dict[str
                 "title": b.title,
                 "author": b.author,
                 "status": b.status,
+                "reading_mode": getattr(b, "reading_mode", "fiction") or "fiction",
                 "current_chapter": b.current_chapter,
             }
             for b in rows
@@ -172,21 +185,32 @@ async def _handle_create_book(
     author: str | None = None,
     current_chapter: int = 1,
     book_id: UUID | None = None,
+    reading_mode: str | None = None,
+    hint_text: str | None = None,
 ) -> dict[str, Any]:
     meta = await lookup_book_metadata(title=title, author=author)
     chapter_val = max(1, int(current_chapter or 1))
+    resolved_mode = await classify_reading_mode(
+        title=meta.title,
+        author=meta.author,
+        subjects=meta.subjects,
+        hint_text=hint_text,
+        explicit_mode=reading_mode,
+    )
     book = Book(
         id=book_id or uuid4(),
         user_id=user_id,
         title=meta.title,
         author=meta.author,
         status="reading",
+        reading_mode=resolved_mode,
         current_chapter=chapter_val,
         rating=None,
         posted=False,
         cover_url=meta.cover_url,
         blurb=meta.blurb,  # Cached once; NEVER sent to drafter (Rule 3)
         subjects=meta.subjects,
+        last_chatted_at=datetime.now(UTC),
     )
     db.add(book)
     await db.flush()
@@ -207,6 +231,7 @@ async def _handle_create_book(
         "id": str(book.id),
         "title": book.title,
         "author": book.author,
+        "reading_mode": book.reading_mode,
         "current_chapter": book.current_chapter,
     }
 
@@ -263,6 +288,7 @@ async def _handle_set_active_book(
         "id": str(book.id),
         "title": book.title,
         "author": book.author,
+        "reading_mode": getattr(book, "reading_mode", "fiction") or "fiction",
         "current_chapter": book.current_chapter,
     }
 
@@ -626,7 +652,24 @@ async def run_intake_turn(
         else f"Active book: none | Shelf: [{shelf_summary}]"
     )
     effective_lang = (preferred_language or detected_lang or "en-IN").strip()
+    active_mode = (
+        getattr(state.active_book, "reading_mode", "fiction") or "fiction"
+        if state.active_book is not None
+        else "fiction"
+    )
     system_prompt = INTAKE_SYSTEM_PROMPT
+    mode_block = MODE_PROMPT_BLOCKS.get(active_mode)
+    if mode_block:
+        system_prompt += f"\n\n{mode_block}"
+    if state.active_book is not None:
+        last_ago = format_last_chatted_ago(getattr(state.active_book, "last_chatted_at", None))
+        recap_summary = await build_recap_summary(db, user_id, state.active_book)
+        continuity_lines = [f"Last chatted about this book: {last_ago}."]
+        if recap_summary:
+            continuity_lines.append(f"Prior grounded recap: {recap_summary}")
+        system_prompt += "\n\n## Reading Continuity\n" + "\n".join(continuity_lines)
+        # Stamp last_chatted_at for future continuity checks
+        state.active_book.last_chatted_at = datetime.now(UTC)
     if effective_lang and effective_lang != "unknown":
         lang_name = language_name_for_code(effective_lang)
         if effective_lang == "en-IN":
@@ -693,6 +736,8 @@ async def run_intake_turn(
                         title=args.get("title", ""),
                         author=args.get("author"),
                         current_chapter=args.get("current_chapter", 1),
+                        reading_mode=args.get("reading_mode"),
+                        hint_text=utterance,
                     )
                 elif fn_name == "set_active_book":
                     result = await _handle_set_active_book(

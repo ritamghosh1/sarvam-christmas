@@ -2,9 +2,10 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 BookStatus = Literal["reading", "finished"]
+ReadingMode = Literal["fiction", "nonfiction", "academic"]
 Platform = Literal["letterboxd", "x_thread", "linkedin"]
 ReviewMode = Literal["short_take", "deep_editorial"]
 UserMemoryCategory = Literal["writing_voice", "reading_preference", "cross_book_anchor"]
@@ -79,13 +80,21 @@ class BookOut(BaseModel):
     title: str
     author: str | None = None
     status: BookStatus = "reading"
+    reading_mode: ReadingMode = "fiction"
     current_chapter: int = 1
     rating: float | None = None
     posted: bool = False
     cover_url: str | None = None
     blurb: str | None = None
     subjects: list[str] = Field(default_factory=list)
+    last_recap_chapter: int | None = None
+    last_chatted_at: datetime | None = None
     updated_at: datetime | None = None
+
+    @field_validator("reading_mode", mode="before")
+    @classmethod
+    def _default_reading_mode(cls, value: object) -> str:
+        return value if isinstance(value, str) and value in ("fiction", "nonfiction", "academic") else "fiction"
 
     model_config = {"from_attributes": True}
 
@@ -94,6 +103,7 @@ class BookPatch(BaseModel):
     title: str | None = None
     author: str | None = None
     status: BookStatus | None = None
+    reading_mode: ReadingMode | None = None
     current_chapter: int | None = Field(default=None, ge=1)
     rating: float | None = Field(default=None, ge=0, le=5)
     posted: bool | None = None
@@ -363,3 +373,37 @@ class RecommendationsResponse(BaseModel):
     basis_subtitle: str
     source: Literal["sarvam_ai", "fallback"] = "sarvam_ai"
     items: list[RecommendationItemOut] = Field(default_factory=list)
+
+
+AllowedProductEvent = Literal[
+    "login_page_viewed",
+    "auth_mode_register_opened",
+    "login_succeeded",
+    "login_failed",
+    "register_succeeded",
+    "onboarding_completed",
+    "feature_talk_opened",
+    "feature_live_opened",
+    "feature_write_opened",
+    "feature_recap_opened",
+    "feature_stage_opened",
+    "feature_draft_opened",
+    "feature_picks_opened",
+    "feature_shelf_opened",
+    "feature_tracker_opened",
+    "feature_profile_opened",
+    "feature_new_book_opened",
+    "feature_book_finished",
+]
+
+
+class TelemetryEventIn(BaseModel):
+    name: AllowedProductEvent
+    book_id: UUID | None = None
+    meta: dict[str, str | int | float | bool | None] = Field(default_factory=dict)
+
+
+class TelemetryBatchRequest(BaseModel):
+    anon_id: str | None = Field(default=None, max_length=64)
+    platform: Literal["android", "ios", "web", "backend"] | None = None
+    events: list[TelemetryEventIn] = Field(min_length=1, max_length=20)

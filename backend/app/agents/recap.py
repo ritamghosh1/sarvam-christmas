@@ -232,6 +232,11 @@ async def generate_audio_recap(
         ]
 
     full_script = " ".join(seg.text for seg in segments)
+    # Persist script for zero-cost reuse in Live & Talk/Text continuity (chapter-locked)
+    book.last_recap_text = full_script.strip()[:1200]
+    book.last_recap_chapter = book.current_chapter
+    await db.commit()
+
     tts_kwargs: dict[str, Any] = {"note_count": len(notes)}
     if speaker:
         tts_kwargs["speaker"] = speaker

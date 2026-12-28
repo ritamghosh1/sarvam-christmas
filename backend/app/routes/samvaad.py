@@ -25,6 +25,7 @@ import math
 import struct
 import time
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -58,6 +59,11 @@ from sarvam_conv_ai_sdk.messages.types import UserIdentifierType
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.agents.book_mode import (
+    build_recap_summary,
+    format_last_chatted_ago,
+    normalize_reading_mode,
+)
 from app.agents.intake import (
     INTAKE_SYSTEM_PROMPT,
     IntakeState,
@@ -158,6 +164,9 @@ class LiveSamvaadSession:
     active_book_id: UUID | None = None
     active_book_title: str | None = None
     active_book_author: str | None = None
+    reading_mode: str = "fiction"
+    recap_summary: str = ""
+    last_chatted_ago: str = "never"
     current_chapter: int | None = None
     preferred_language: str = "en-IN"
     shelf_books: list[dict[str, Any]] = field(default_factory=list)
@@ -467,15 +476,31 @@ async def _preload_user_context(
             "title": b.title,
             "author": b.author,
             "status": b.status,
+            "reading_mode": getattr(b, "reading_mode", "fiction") or "fiction",
             "current_chapter": b.current_chapter,
         }
         for b in books
     ]
-    active = None
+    active_model: Book | None = None
     if requested_book_id is not None:
-        active = next((b for b in shelf_books if b["id"] == str(requested_book_id)), None)
-    if active is None and shelf_books:
-        active = next((b for b in shelf_books if b["status"] == "reading"), shelf_books[0])
+        active_model = next((b for b in books if b.id == requested_book_id), None)
+    if active_model is None and books:
+        active_model = next((b for b in books if b.status == "reading"), books[0])
+
+    active = None
+    if active_model is not None:
+        recap_summary = await build_recap_summary(db, user_id, active_model)
+        last_ago = format_last_chatted_ago(getattr(active_model, "last_chatted_at", None))
+        active = {
+            "id": str(active_model.id),
+            "title": active_model.title,
+            "author": active_model.author,
+            "status": active_model.status,
+            "reading_mode": getattr(active_model, "reading_mode", "fiction") or "fiction",
+            "current_chapter": active_model.current_chapter,
+            "recap_summary": recap_summary,
+            "last_chatted_ago": last_ago,
+        }
     return user_name, preferred_language, shelf_books, active
 
 
@@ -503,6 +528,7 @@ async def _bg_create_book(
     title: str,
     author: str | None,
     current_chapter: int,
+    reading_mode: str | None = None,
 ) -> None:
     try:
         async with AsyncSessionLocal() as db:
@@ -516,12 +542,16 @@ async def _bg_create_book(
                 author=author,
                 current_chapter=current_chapter,
                 book_id=pre_generated_book_id,
+                reading_mode=reading_mode,
             )
             await db.commit()
             if session is not None:
                 session.active_book_id = pre_generated_book_id
                 session.active_book_title = created["title"]
                 session.active_book_author = created.get("author")
+                session.reading_mode = created.get("reading_mode") or "fiction"
+                session.recap_summary = ""
+                session.last_chatted_ago = "just now"
                 session.current_chapter = created["current_chapter"]
                 session.tool_events.append(f"create_book:{created['title']}")
                 await session.send_client_event(
@@ -530,6 +560,8 @@ async def _bg_create_book(
                         "state": "saved",
                         "label": f"Added {created['title']} · Ch. {created['current_chapter']}",
                         "book_id": str(pre_generated_book_id),
+                        "book_title": created["title"],
+                        "reading_mode": session.reading_mode,
                         "chapter": created["current_chapter"],
                     }
                 )
@@ -566,17 +598,20 @@ async def _bg_set_active_book(
                 session.active_book_id = UUID(updated["id"])
                 session.active_book_title = updated["title"]
                 session.active_book_author = updated.get("author")
+                session.reading_mode = updated.get("reading_mode") or "fiction"
                 session.current_chapter = updated["current_chapter"]
                 session.tool_events.append(
                     f"set_active_book:{updated['title']}:ch{updated['current_chapter']}"
                 )
-                label = f"Currently on Ch. {updated['current_chapter']}"
+                label = f"Currently on {updated['title']} · Ch. {updated['current_chapter']}"
                 await session.send_client_event(
                     {
                         "event": "db_status",
                         "state": "saved",
                         "label": label,
                         "book_id": updated["id"],
+                        "book_title": updated["title"],
+                        "reading_mode": session.reading_mode,
                         "chapter": updated["current_chapter"],
                     }
                 )
@@ -660,9 +695,7 @@ async def _bg_finalize_call(
             for t in transcript_turns
             if t.get("role") == "user" and t.get("text", "").strip()
         ]
-        if not note_ids_to_route and user_lines and book_id is not None:
-            combined = " ".join(user_lines).strip()
-            fallback_note_id = uuid4()
+        if book_id is not None:
             async with AsyncSessionLocal() as db:
                 book = (
                     await db.execute(
@@ -670,23 +703,27 @@ async def _bg_finalize_call(
                     )
                 ).scalar_one_or_none()
                 if book is not None:
-                    note = BookMemory(
-                        id=fallback_note_id,
-                        user_id=user_id,
-                        book_id=book.id,
-                        chapter=max(1, int(chapter or book.current_chapter)),
-                        raw_transcript=combined,
-                        cleaned_note=combined,
-                        tags=[],
-                        drop_followup_qa=False,
-                        include_in_review=True,
-                        pinned=False,
-                    )
-                    db.add(note)
+                    book.last_chatted_at = datetime.now(UTC)
+                    if not note_ids_to_route and user_lines:
+                        combined = " ".join(user_lines).strip()
+                        fallback_note_id = uuid4()
+                        note = BookMemory(
+                            id=fallback_note_id,
+                            user_id=user_id,
+                            book_id=book.id,
+                            chapter=max(1, int(chapter or book.current_chapter)),
+                            raw_transcript=combined,
+                            cleaned_note=combined,
+                            tags=[],
+                            drop_followup_qa=False,
+                            include_in_review=True,
+                            pinned=False,
+                        )
+                        db.add(note)
+                        note_ids_to_route.append(fallback_note_id)
+                        if session is not None:
+                            session.logged_note_ids.append(fallback_note_id)
                     await db.commit()
-                    note_ids_to_route.append(fallback_note_id)
-                    if session is not None:
-                        session.logged_note_ids.append(fallback_note_id)
 
         recent_context = "\n".join(
             f"{t.get('role', 'user').capitalize()}: {t.get('text', '')}"
@@ -735,6 +772,9 @@ async def samvaad_on_start(
                 session.active_book_id = UUID(active["id"])
                 session.active_book_title = active["title"]
                 session.active_book_author = active.get("author")
+                session.reading_mode = active.get("reading_mode") or "fiction"
+                session.recap_summary = active.get("recap_summary") or ""
+                session.last_chatted_ago = active.get("last_chatted_ago") or "never"
                 session.current_chapter = active["current_chapter"]
             set_span_attributes(
                 span,
@@ -742,12 +782,16 @@ async def samvaad_on_start(
                     "user.id": str(session.user_id),
                     "book.id": str(session.active_book_id) if session.active_book_id else "",
                     "book.chapter": session.current_chapter,
+                    "book.reading_mode": session.reading_mode,
                 },
             )
             return {
                 "ok": True,
                 "user_name": user_name,
                 "active_book": active,
+                "reading_mode": session.reading_mode,
+                "recap_summary": session.recap_summary,
+                "last_chatted_ago": session.last_chatted_ago,
                 "current_chapter": session.current_chapter,
                 "shelf_titles": [b["title"] for b in shelf_books],
                 "shelf": shelf_books,
@@ -757,6 +801,9 @@ async def samvaad_on_start(
             "ok": True,
             "user_name": "",
             "active_book": None,
+            "reading_mode": "fiction",
+            "recap_summary": "",
+            "last_chatted_ago": "never",
             "current_chapter": None,
             "shelf_titles": [],
             "shelf": [],
@@ -832,6 +879,7 @@ async def samvaad_tool_create_book(
             )
         author = str(args.get("author")).strip() if args.get("author") else None
         current_chapter = _parse_positive_int(args.get("current_chapter")) or 1
+        reading_mode = normalize_reading_mode(str(args.get("reading_mode") or ""))
 
         new_book_id = uuid4()
         await session.send_client_event(
@@ -845,6 +893,7 @@ async def samvaad_tool_create_book(
             title=title,
             author=author,
             current_chapter=current_chapter,
+            reading_mode=reading_mode,
         )
         return {
             "ok": True,
@@ -852,6 +901,7 @@ async def samvaad_tool_create_book(
             "book_id": str(new_book_id),
             "title": title,
             "current_chapter": current_chapter,
+            "reading_mode": reading_mode or "fiction",
         }
 
 
@@ -890,6 +940,27 @@ async def samvaad_tool_set_active_book(
                 detail="book_id is required",
             )
         chapter = _parse_positive_int(args.get("chapter"))
+        next_mode = session.reading_mode
+        next_recap = session.recap_summary
+        next_last_ago = session.last_chatted_ago
+        next_title = session.active_book_title or ""
+        try:
+            parsed_bid = UUID(book_id)
+            async with AsyncSessionLocal() as read_db:
+                target_book = (
+                    await read_db.execute(
+                        select(Book).where(Book.id == parsed_bid, Book.user_id == session.user_id)
+                    )
+                ).scalar_one_or_none()
+                if target_book is not None:
+                    next_title = target_book.title
+                    next_mode = getattr(target_book, "reading_mode", "fiction") or "fiction"
+                    next_last_ago = format_last_chatted_ago(
+                        getattr(target_book, "last_chatted_at", None)
+                    )
+                    next_recap = await build_recap_summary(read_db, session.user_id, target_book)
+        except Exception:  # noqa: BLE001 - non-blocking fallback if read fails
+            pass
 
         saving_label = f"Updating to Ch. {chapter}…" if chapter is not None else "Switching book…"
         await session.send_client_event(
@@ -906,7 +977,11 @@ async def samvaad_tool_set_active_book(
             "ok": True,
             "queued": True,
             "book_id": book_id,
+            "title": next_title,
             "chapter": chapter,
+            "reading_mode": next_mode,
+            "recap_summary": next_recap,
+            "last_chatted_ago": next_last_ago,
         }
 
 
@@ -1113,6 +1188,9 @@ async def voice_live_proxy(websocket: WebSocket):
         active_book_id=UUID(active["id"]) if active else None,
         active_book_title=active["title"] if active else None,
         active_book_author=active.get("author") if active else None,
+        reading_mode=(active.get("reading_mode") if active else None) or "fiction",
+        recap_summary=(active.get("recap_summary") if active else None) or "",
+        last_chatted_ago=(active.get("last_chatted_ago") if active else None) or "never",
         current_chapter=active["current_chapter"] if active else None,
         preferred_language=preferred_lang,
         shelf_books=shelf_books,
@@ -1120,13 +1198,6 @@ async def voice_live_proxy(websocket: WebSocket):
     )
     register_live_session(session)
 
-    layered_prompt = build_samvaad_prompt(
-        user_name=user_name,
-        active_book_title=session.active_book_title,
-        active_book_author=session.active_book_author,
-        current_chapter=session.current_chapter,
-        shelf_books=shelf_books,
-    )
     samvaad_lang = _LANG_CODE_TO_SAMVAAD.get(preferred_lang, SarvamToolLanguageName.ENGLISH)
     hotwords = [b["title"] for b in shelf_books[:15] if b.get("title")]
 
@@ -1148,7 +1219,9 @@ async def voice_live_proxy(websocket: WebSocket):
             "active_book_title": session.active_book_title or "",
             "current_chapter": session.current_chapter or 1,
             "shelf_titles": ", ".join(hotwords),
-            "system_context": layered_prompt,
+            "reading_mode": session.reading_mode,
+            "recap_summary": session.recap_summary,
+            "last_chatted_ago": session.last_chatted_ago,
         },
     )
 

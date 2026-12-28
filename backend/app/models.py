@@ -64,6 +64,10 @@ class Book(Base):
     __table_args__ = (
         CheckConstraint("status IN ('reading', 'finished')", name="ck_books_status"),
         CheckConstraint(
+            "reading_mode IN ('fiction', 'nonfiction', 'academic')",
+            name="ck_books_reading_mode",
+        ),
+        CheckConstraint(
             "rating IS NULL OR (rating >= 0 AND rating <= 5)",
             name="ck_books_rating",
         ),
@@ -76,6 +80,7 @@ class Book(Base):
     title: Mapped[str] = mapped_column(Text, nullable=False)
     author: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(Text, default="reading", nullable=False)
+    reading_mode: Mapped[str] = mapped_column(Text, default="fiction", nullable=False)
     current_chapter: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     rating: Mapped[float | None] = mapped_column(Float, nullable=True)
     posted: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
@@ -83,6 +88,11 @@ class Book(Base):
     # Cached from Open Library / Google Books / Wikipedia intro — NEVER sent to drafter
     blurb: Mapped[str | None] = mapped_column(Text)
     subjects: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list, nullable=False)
+    last_recap_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    last_recap_chapter: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    last_chatted_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
@@ -227,7 +237,7 @@ class TelemetryEvent(Base):
     __tablename__ = "telemetry_events"
     __table_args__ = (
         CheckConstraint(
-            "event_type IN ('span', 'request', 'client_error', 'voice_session', 'rate_limit')",
+            "event_type IN ('span', 'request', 'client_error', 'voice_session', 'rate_limit', 'product')",
             name="ck_telemetry_event_type",
         ),
         CheckConstraint(

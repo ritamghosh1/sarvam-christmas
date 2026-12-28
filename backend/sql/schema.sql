@@ -29,12 +29,16 @@ CREATE TABLE IF NOT EXISTS books (
   title TEXT NOT NULL,
   author TEXT,
   status TEXT CHECK (status IN ('reading', 'finished')) DEFAULT 'reading',
+  reading_mode TEXT CHECK (reading_mode IN ('fiction', 'nonfiction', 'academic')) DEFAULT 'fiction' NOT NULL,
   current_chapter INT DEFAULT 1,
   rating REAL CHECK (rating IS NULL OR (rating >= 0 AND rating <= 5)),
   posted BOOLEAN DEFAULT FALSE NOT NULL,
   cover_url TEXT,
   blurb TEXT,                  -- From Open Library / Google Books / Wikipedia intro (NEVER sent to drafter)
   subjects TEXT[] DEFAULT '{}',
+  last_recap_text TEXT,
+  last_recap_chapter INT,
+  last_chatted_at TIMESTAMPTZ,
   updated_at TIMESTAMPTZ DEFAULT now()
 );
 
@@ -119,7 +123,7 @@ CREATE INDEX IF NOT EXISTS idx_reading_activity_user_created
 CREATE TABLE IF NOT EXISTS telemetry_events (
   id UUID PRIMARY KEY,
   event_type TEXT NOT NULL CHECK (
-    event_type IN ('span', 'request', 'client_error', 'voice_session', 'rate_limit')
+    event_type IN ('span', 'request', 'client_error', 'voice_session', 'rate_limit', 'product')
   ),
   name TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'ok' CHECK (status IN ('ok', 'error', 'blocked')),
