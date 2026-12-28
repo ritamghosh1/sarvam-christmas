@@ -29,7 +29,7 @@ import {
   StaggeredEntrance,
 } from '../../components/Motion';
 import { ProfileButton } from '../../components/ProfileButton';
-import { useMarginStore } from '../../lib/store';
+import { useTheiaStore } from '../../lib/store';
 import {
   DraftPlatform,
   ReviewMode,
@@ -70,7 +70,7 @@ export default function DraftReviewStudioScreen() {
     logReviewShare,
     translateText,
     transliterateText,
-  } = useMarginStore();
+  } = useTheiaStore();
 
   const book = books.find((b) => b.id === bookId) ?? activeBook;
   const bookDrafts = useMemo(

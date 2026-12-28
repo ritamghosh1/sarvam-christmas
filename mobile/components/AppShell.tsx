@@ -10,7 +10,7 @@ import {
   User,
 } from 'lucide-react-native';
 import React, { useEffect } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Image, Pressable, Text, View } from 'react-native';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -21,7 +21,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useResponsive } from '../lib/responsive';
-import { useMarginStore } from '../lib/store';
+import { useTheiaStore } from '../lib/store';
 import { getLanguageOption } from '../lib/types';
 
 interface AppShellProps {
@@ -44,7 +44,7 @@ export function AppShell({
 }: AppShellProps) {
   const router = useRouter();
   const { isDesktopWeb } = useResponsive();
-  const { profile, userEmail, books } = useMarginStore();
+  const { profile, userEmail, books } = useTheiaStore();
 
   const activeLang = getLanguageOption(profile?.preferredLanguage);
   const readingCount = books.filter((b) => b.status === 'reading').length;
@@ -144,11 +144,11 @@ export function AppShell({
               onPress={() => router.replace('/')}
               className="flex-row items-center gap-3 px-1"
             >
-              <View className="w-10 h-10 rounded-full border border-ink bg-background items-center justify-center">
-                <Text className="font-title-italic text-headline-sm text-ink">
-                  T
-                </Text>
-              </View>
+              <Image
+                source={require('../assets/logo-mark.png')}
+                style={{ width: 40, height: 40, borderRadius: 20 }}
+                accessibilityLabel="Theia logo"
+              />
               <View>
                 <Text className="font-headline text-headline-md text-ink leading-[24px]">
                   Theia

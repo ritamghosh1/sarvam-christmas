@@ -124,7 +124,7 @@ function makeUuidV4(): string {
   });
 }
 
-interface MarginStoreValue {
+interface TheiaStoreValue {
   authReady: boolean;
   isAuthenticated: boolean;
   userEmail: string | null;
@@ -231,9 +231,9 @@ interface MarginStoreValue {
   }) => Promise<IntakeTurnResult>;
 }
 
-const MarginStoreContext = createContext<MarginStoreValue | null>(null);
+const TheiaStoreContext = createContext<TheiaStoreValue | null>(null);
 
-export function MarginStoreProvider({ children }: { children: React.ReactNode }) {
+export function TheiaStoreProvider({ children }: { children: React.ReactNode }) {
   const [authReady, setAuthReady] = useState(false);
   const [token, setToken] = useState<string | null>(null);
   const [userEmail, setUserEmail] = useState<string | null>(null);
@@ -794,7 +794,7 @@ export function MarginStoreProvider({ children }: { children: React.ReactNode })
     [books, activeBookId]
   );
 
-  const value = useMemo<MarginStoreValue>(
+  const value = useMemo<TheiaStoreValue>(
     () => ({
       authReady,
       isAuthenticated: Boolean(token),
@@ -933,16 +933,16 @@ export function MarginStoreProvider({ children }: { children: React.ReactNode })
   );
 
   return (
-    <MarginStoreContext.Provider value={value}>
+    <TheiaStoreContext.Provider value={value}>
       {children}
-    </MarginStoreContext.Provider>
+    </TheiaStoreContext.Provider>
   );
 }
 
-export function useMarginStore(): MarginStoreValue {
-  const ctx = useContext(MarginStoreContext);
+export function useTheiaStore(): TheiaStoreValue {
+  const ctx = useContext(TheiaStoreContext);
   if (!ctx) {
-    throw new Error('useMarginStore must be used inside MarginStoreProvider');
+    throw new Error('useTheiaStore must be used inside TheiaStoreProvider');
   }
   return ctx;
 }

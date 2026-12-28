@@ -1,8 +1,8 @@
 import { Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 
-const SESSION_KEY = 'margin_session_token';
-const EMAIL_KEY = 'margin_session_email';
+const SESSION_KEY = 'theia_session_token';
+const EMAIL_KEY = 'theia_session_email';
 
 async function getItem(key: string): Promise<string | null> {
   if (Platform.OS === 'web') {

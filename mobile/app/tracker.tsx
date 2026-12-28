@@ -27,7 +27,7 @@ import {
   StaggeredEntrance,
 } from '../components/Motion';
 import { useResponsive } from '../lib/responsive';
-import { useMarginStore } from '../lib/store';
+import { useTheiaStore } from '../lib/store';
 
 const GOAL_OPTIONS = [10, 15, 30, 45];
 
@@ -93,7 +93,7 @@ export default function TrackerLeaderboardScreen() {
     refreshLeaderboard,
     updateReadingGoal,
     logReadingSession,
-  } = useMarginStore();
+  } = useTheiaStore();
 
   const [tab, setTab] = useState<'tracker' | 'leaderboard'>('tracker');
   const [refreshing, setRefreshing] = useState(false);

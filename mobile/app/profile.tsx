@@ -16,7 +16,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BackButton, HomeButton } from '../components/BackButton';
 import { LanguagePickerModal } from '../components/LanguagePicker';
-import { useMarginStore } from '../lib/store';
+import { useTheiaStore } from '../lib/store';
 import {
   BULBUL_VOICES,
   defaultVoiceForLanguage,
@@ -25,7 +25,7 @@ import {
 
 export default function ProfileScreen() {
   const router = useRouter();
-  const { profile, userEmail, books, notes, updateProfile, signOut } = useMarginStore();
+  const { profile, userEmail, books, notes, updateProfile, signOut } = useTheiaStore();
 
   const [displayName, setDisplayName] = useState(profile?.displayName ?? '');
   const [avatarUrl, setAvatarUrl] = useState(profile?.avatarUrl ?? '');

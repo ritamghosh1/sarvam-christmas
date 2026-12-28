@@ -22,7 +22,7 @@ import { StatusBar } from 'expo-status-bar';
 import React, { useEffect } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { MarginStoreProvider } from '../lib/store';
+import { TheiaStoreProvider } from '../lib/store';
 
 void SplashScreen.preventAutoHideAsync();
 
@@ -90,10 +90,10 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
-        <MarginStoreProvider>
+        <TheiaStoreProvider>
           <StatusBar style="dark" />
           {stack}
-        </MarginStoreProvider>
+        </TheiaStoreProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

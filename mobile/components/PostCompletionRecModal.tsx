@@ -21,7 +21,7 @@ import {
   recommendedToBookStub,
 } from '../lib/recommendations';
 import { useResponsive } from '../lib/responsive';
-import { useMarginStore } from '../lib/store';
+import { useTheiaStore } from '../lib/store';
 import { Book } from '../lib/types';
 import { BookCover } from './BookCover';
 
@@ -45,7 +45,7 @@ export function PostCompletionRecModal({
   onDraftReview,
 }: PostCompletionRecModalProps) {
   const { isDesktopWeb } = useResponsive();
-  const { preferredGenres, books, updateBook } = useMarginStore();
+  const { preferredGenres, books, updateBook } = useTheiaStore();
 
   const [addingId, setAddingId] = useState<string | null>(null);
   const [addedIds, setAddedIds] = useState<Record<string, boolean>>({});

@@ -27,7 +27,7 @@ import {
   recommendedToBookStub,
 } from '../lib/recommendations';
 import { useResponsive } from '../lib/responsive';
-import { useMarginStore } from '../lib/store';
+import { useTheiaStore } from '../lib/store';
 import { Book } from '../lib/types';
 
 type ShelfTab = 'shelf' | 'memory';
@@ -46,7 +46,7 @@ export default function ShelfScreen() {
     preferredGenres,
     userEmail,
     signOut,
-  } = useMarginStore();
+  } = useTheiaStore();
 
   const [tab, setTab] = useState<ShelfTab>('shelf');
   const [finishingId, setFinishingId] = useState<string | null>(null);

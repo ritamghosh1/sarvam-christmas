@@ -36,7 +36,7 @@ import { LanguagePickerModal } from '../components/LanguagePicker';
 import { ProfileButton } from '../components/ProfileButton';
 import { Waveform } from '../components/Waveform';
 import { deleteTempRecording, saveReplyAudioBase64 } from '../lib/audio';
-import { useMarginStore } from '../lib/store';
+import { useTheiaStore } from '../lib/store';
 import {
   defaultVoiceForLanguage,
   getLanguageOption,
@@ -74,7 +74,7 @@ export default function CaptureScreen() {
     updateNoteText,
     answerNoteFollowup,
     updateProfile,
-  } = useMarginStore();
+  } = useTheiaStore();
 
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const replyPlayer = useAudioPlayer(null);

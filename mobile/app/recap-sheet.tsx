@@ -7,7 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { BackButton } from '../components/BackButton';
 import { SourceChip } from '../components/Badges';
 import { BookCover } from '../components/BookCover';
-import { useMarginStore } from '../lib/store';
+import { useTheiaStore } from '../lib/store';
 
 const SPEEDS = [1, 1.25, 1.5];
 
@@ -20,7 +20,7 @@ function formatTime(sec: number) {
 
 export default function RecapSheetScreen() {
   const router = useRouter();
-  const { activeBook, recaps, generateRecap } = useMarginStore();
+  const { activeBook, recaps, generateRecap } = useTheiaStore();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [speedIdx, setSpeedIdx] = useState(0);

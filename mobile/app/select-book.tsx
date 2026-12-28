@@ -15,7 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { BackButton, HomeButton } from '../components/BackButton';
 import { MonoBadge } from '../components/Badges';
 import { BookCover } from '../components/BookCover';
-import { useMarginStore } from '../lib/store';
+import { useTheiaStore } from '../lib/store';
 
 export default function SelectBookScreen() {
   const router = useRouter();
@@ -25,7 +25,7 @@ export default function SelectBookScreen() {
     setActiveBookId,
     updateBook,
     submitIntakeTurn,
-  } = useMarginStore();
+  } = useTheiaStore();
   const [query, setQuery] = useState('');
   const [newBookText, setNewBookText] = useState('');
   const [adding, setAdding] = useState(false);

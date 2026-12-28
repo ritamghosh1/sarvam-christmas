@@ -25,7 +25,7 @@ import {
   recommendedToBookStub,
 } from '../lib/recommendations';
 import { useResponsive } from '../lib/responsive';
-import { useMarginStore } from '../lib/store';
+import { useTheiaStore } from '../lib/store';
 import {
   defaultVoiceForLanguage,
   getLanguageOption,
@@ -61,7 +61,7 @@ export default function OnboardingScreen() {
     completeOnboarding,
     submitIntakeTurn,
     books,
-  } = useMarginStore();
+  } = useTheiaStore();
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [selectedLang, setSelectedLang] = useState<string>(

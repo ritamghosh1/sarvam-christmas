@@ -13,5 +13,5 @@ export interface PendingMutation {
 }
 
 export async function initLocalDb(): Promise<void> {
-  // M2: open margin.db via expo-sqlite and create mirror + pending_mutations tables
+  // M2: open theia.db via expo-sqlite and create mirror + pending_mutations tables
 }

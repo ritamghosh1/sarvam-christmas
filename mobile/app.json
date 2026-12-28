@@ -1,18 +1,24 @@
 {
   "expo": {
-    "name": "Margin",
-    "slug": "margin-reading-companion",
+    "name": "Theia",
+    "slug": "theia-reading-companion",
     "version": "0.1.0",
     "orientation": "portrait",
-    "scheme": "margin",
+    "scheme": "theia",
     "userInterfaceStyle": "light",
+    "icon": "./assets/icon.png",
     "backgroundColor": "#FAF4EB",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#182827"
+    },
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "app.margin.reader"
+      "bundleIdentifier": "app.theia.reader"
     },
     "android": {
-      "package": "app.margin.reader",
+      "package": "app.theia.reader",
       "permissions": [
         "android.permission.RECORD_AUDIO",
         "android.permission.MODIFY_AUDIO_SETTINGS",
@@ -20,7 +26,8 @@
         "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"
       ],
       "adaptiveIcon": {
-        "backgroundColor": "#FAF4EB"
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#182827"
       }
     },
     "plugins": [

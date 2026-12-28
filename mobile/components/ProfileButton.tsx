@@ -2,14 +2,14 @@ import { useRouter } from 'expo-router';
 import { User } from 'lucide-react-native';
 import React from 'react';
 import { Image, Pressable, Text } from 'react-native';
-import { useMarginStore } from '../lib/store';
+import { useTheiaStore } from '../lib/store';
 
 /**
  * Common clickable Profile icon used in headers across the app.
  */
 export function ProfileButton({ size = 36 }: { size?: number }) {
   const router = useRouter();
-  const { profile, userEmail } = useMarginStore();
+  const { profile, userEmail } = useTheiaStore();
 
   const sourceLabel = profile?.displayName?.trim() || userEmail || '';
   const initials = sourceLabel

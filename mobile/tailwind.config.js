@@ -1,5 +1,5 @@
 /** @type {import('tailwindcss').Config} */
-// Synced from Stitch MCP project: Margin AI Book Companion (Hearth — Margin Editorial)
+// Synced from Stitch MCP project: Theia AI Book Companion (Hearth Editorial)
 module.exports = {
   darkMode: 'class',
   content: ['./app/**/*.{js,jsx,ts,tsx}', './components/**/*.{js,jsx,ts,tsx}'],

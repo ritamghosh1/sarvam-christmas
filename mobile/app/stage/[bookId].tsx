@@ -17,7 +17,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { BackButton, HomeButton } from '../../components/BackButton';
 import { MonoBadge } from '../../components/Badges';
 import { ProfileButton } from '../../components/ProfileButton';
-import { useMarginStore } from '../../lib/store';
+import { useTheiaStore } from '../../lib/store';
 import { BookMemoryNote } from '../../lib/types';
 
 type FilterMode = 'all' | 'included' | 'pinned';
@@ -181,7 +181,7 @@ export default function StagingAreaScreen() {
     toggleNotePin,
     dropNoteQa,
     updateNoteText,
-  } = useMarginStore();
+  } = useTheiaStore();
 
   const book = books.find((b) => b.id === bookId) ?? activeBook;
   const [refreshing, setRefreshing] = useState(false);

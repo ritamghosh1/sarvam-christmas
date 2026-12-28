@@ -26,6 +26,7 @@ export const EASE_OUT_EDITORIAL = Easing.bezier(0.23, 1, 0.32, 1);
 
 interface EditorialPressProps extends PressableProps {
   style?: StyleProp<ViewStyle>;
+  containerStyle?: StyleProp<ViewStyle>;
   className?: string;
   scaleTo?: number;
   children: React.ReactNode;
@@ -36,6 +37,7 @@ interface EditorialPressProps extends PressableProps {
  */
 export function EditorialPress({
   style,
+  containerStyle,
   className,
   scaleTo = 0.97,
   onPressIn,
@@ -52,6 +54,7 @@ export function EditorialPress({
 
   return (
     <Pressable
+      style={containerStyle}
       onPressIn={(e) => {
         if (!reduced) {
           scale.set(

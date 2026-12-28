@@ -30,7 +30,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { BackButton, HomeButton } from '../components/BackButton';
 import { MonoBadge } from '../components/Badges';
 import { ProfileButton } from '../components/ProfileButton';
-import { useMarginStore } from '../lib/store';
+import { useTheiaStore } from '../lib/store';
 import { isLiveVoiceSupported } from '../lib/voiceAudio';
 import {
   LiveConnectionState,
@@ -210,7 +210,7 @@ export default function LiveVoiceScreen() {
   const sessionRef = useRef<LiveVoiceSession | null>(null);
   const audioLevel = useSharedValue(0);
 
-  const { token, activeBook, refreshBootstrap } = useMarginStore();
+  const { token, activeBook, refreshBootstrap } = useTheiaStore();
 
   const supported = isLiveVoiceSupported();
   const [connState, setConnState] = useState<LiveConnectionState>('idle');
