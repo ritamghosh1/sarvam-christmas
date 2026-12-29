@@ -146,11 +146,15 @@ export default function TrackerLeaderboardScreen() {
     <AppShell activeTab="tracker">
       <ScrollView
         className="flex-1"
-        contentContainerClassName={
-          isDesktopWeb
-            ? 'px-8 py-8 gap-6'
-            : 'px-gutter-lg pt-gutter-md pb-gutter-xl gap-gutter-lg'
-        }
+        contentContainerStyle={{
+          paddingHorizontal: isDesktopWeb ? 24 : 18,
+          paddingTop: 28,
+          paddingBottom: 68,
+          width: '100%',
+          maxWidth: 960,
+          alignSelf: 'center',
+          gap: 24,
+        }}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
@@ -160,19 +164,17 @@ export default function TrackerLeaderboardScreen() {
           />
         }
       >
-        {/* Header */}
+        {/* Minimal Editorial Header (matching Shelf & Profile) */}
         <View className="flex-row items-end justify-between gap-3">
           <View className="gap-1 flex-1 min-w-0">
-            <Text className="font-mono-bold text-[10px] tracking-[1px] text-muted uppercase">
+            <Text className="font-mono text-[10px] tracking-[0.9px] text-muted uppercase">
               Daily Habit &amp; Community
             </Text>
-            <Text
-              className={`font-headline text-ink ${
-                isDesktopWeb ? 'text-display-lg' : 'text-display-lg-mobile'
-              }`}
-              style={{ flexShrink: 1 }}
-            >
-              Tracker &amp; Leaderboard
+            <Text className="font-headline text-headline-md text-ink">
+              Tracker &amp; Ranks
+            </Text>
+            <Text className="font-body text-body-sm text-ink-2">
+              Track your daily reading rhythm, streak milestones, and community standings.
             </Text>
           </View>
           <EditorialPress
@@ -180,54 +182,41 @@ export default function TrackerLeaderboardScreen() {
             className="w-10 h-10 rounded-full bg-surface border border-line items-center justify-center shrink-0"
             accessibilityLabel="Refresh tracker and leaderboard"
           >
-            <RefreshCw size={16} color="#005552" />
+            <RefreshCw size={15} color="#172726" />
           </EditorialPress>
         </View>
 
-        {/* Segmented Tabs */}
-        <View className="flex-row bg-surface-2 p-1 rounded-xl border border-line gap-1">
-          <Pressable
-            onPress={() => setTab('tracker')}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: tab === 'tracker' }}
-            style={{ flex: 1 }}
-            className={`web-filter-pill py-2.5 px-3 rounded-lg flex-row items-center justify-center gap-2 border ${
-              tab === 'tracker'
-                ? 'bg-primary border-primary'
-                : 'bg-transparent border-transparent'
-            }`}
-          >
-            <Flame size={15} color={tab === 'tracker' ? '#DEAD55' : '#67635C'} />
-            <Text
-              numberOfLines={1}
-              className={`font-label text-label-md ${
-                tab === 'tracker' ? 'text-on-primary' : 'text-ink-2'
-              }`}
-            >
-              My Tracker
-            </Text>
-          </Pressable>
-          <Pressable
-            onPress={() => setTab('leaderboard')}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: tab === 'leaderboard' }}
-            style={{ flex: 1 }}
-            className={`web-filter-pill py-2.5 px-3 rounded-lg flex-row items-center justify-center gap-2 border ${
-              tab === 'leaderboard'
-                ? 'bg-primary border-primary'
-                : 'bg-transparent border-transparent'
-            }`}
-          >
-            <Trophy size={15} color={tab === 'leaderboard' ? '#DEAD55' : '#67635C'} />
-            <Text
-              numberOfLines={1}
-              className={`font-label text-label-md ${
-                tab === 'leaderboard' ? 'text-on-primary' : 'text-ink-2'
-              }`}
-            >
-              Leaderboard
-            </Text>
-          </Pressable>
+        {/* Minimal Underline Tab Strip (matching Shelf) */}
+        <View className="flex-row items-center gap-6 border-b border-line pb-3">
+          {(
+            [
+              { key: 'tracker', label: 'My Tracker' },
+              { key: 'leaderboard', label: 'Leaderboard' },
+            ] as const
+          ).map((t) => {
+            const active = tab === t.key;
+            return (
+              <Pressable
+                key={t.key}
+                onPress={() => setTab(t.key)}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
+              >
+                <Text
+                  className={`font-mono text-[11px] uppercase tracking-[0.8px] ${
+                    active ? 'text-ink underline' : 'text-muted hover:text-ink'
+                  }`}
+                  style={
+                    active
+                      ? ({ textUnderlineOffset: '6px', textDecorationThickness: '1.5px' } as object)
+                      : undefined
+                  }
+                >
+                  {t.label}
+                </Text>
+              </Pressable>
+            );
+          })}
         </View>
 
         {tab === 'tracker' ? (
@@ -623,11 +612,11 @@ export default function TrackerLeaderboardScreen() {
             </StaggeredEntrance>
 
             <Pressable
-              onPress={() => router.replace('/')}
+              onPress={() => router.replace('/shelf')}
               className="self-center py-2 px-4 rounded-full bg-surface border border-line"
             >
               <Text className="font-label text-label-sm text-primary">
-                ← Back to Reading Desk
+                ← Back to Shelf
               </Text>
             </Pressable>
           </StaggeredEntrance>

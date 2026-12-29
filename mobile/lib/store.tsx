@@ -61,6 +61,12 @@ import {
   setSessionToken,
 } from './auth';
 import {
+  buildGuestDraft,
+  buildGuestRecap,
+  buildGuestSuggestedRating,
+  createGuestSeedData,
+} from './guestData';
+import {
   Book,
   BookMemoryNote,
   BookStatus,
@@ -137,6 +143,10 @@ function makeUuidV4(): string {
 interface TheiaStoreValue {
   authReady: boolean;
   isAuthenticated: boolean;
+  isGuest: boolean;
+  enterGuestMode: () => void;
+  touchBookRecency: (bookId: string) => void;
+  addRereadThought: (bookId: string, chapter: number, text: string) => Promise<void>;
   userEmail: string | null;
   profile: UserProfile | null;
   updateProfile: (
@@ -266,6 +276,7 @@ const TheiaStoreContext = createContext<TheiaStoreValue | null>(null);
 export function TheiaStoreProvider({ children }: { children: React.ReactNode }) {
   const [authReady, setAuthReady] = useState(false);
   const [token, setToken] = useState<string | null>(null);
+  const [isGuest, setIsGuest] = useState(false);
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -487,6 +498,7 @@ export function TheiaStoreProvider({ children }: { children: React.ReactNode }) 
       removeLocalValue(ONBOARDING_STORAGE_KEY),
     ]);
     setToken(null);
+    setIsGuest(false);
     setUserEmail(null);
     setProfile(null);
     setBooks([]);
@@ -503,14 +515,40 @@ export function TheiaStoreProvider({ children }: { children: React.ReactNode }) 
     setError(null);
   }, []);
 
+  const enterGuestMode = useCallback(() => {
+    const seed = createGuestSeedData();
+    setToken(null);
+    setIsGuest(true);
+    setUserEmail(seed.profile.email);
+    setProfile(seed.profile);
+    setBooks(seed.books);
+    setNotes(seed.notes);
+    setTraits(seed.traits);
+    setTracker(seed.tracker);
+    setLeaderboard(seed.leaderboard);
+    setDrafts([]);
+    setRecaps({});
+    setNeedsOnboarding(false);
+    setActiveBookId(seed.books[0]?.id ?? null);
+    setError(null);
+  }, []);
+
+  const touchBookRecency = useCallback((bookId: string) => {
+    const nowIso = new Date().toISOString();
+    setActiveBookId(bookId);
+    setBooks((prev) =>
+      prev.map((b) => (b.id === bookId ? { ...b, updatedAt: nowIso } : b))
+    );
+  }, []);
+
   const refreshBootstrap = useCallback(async () => {
-    if (!token) return;
+    if (isGuest || !token) return;
     await hydrateWithToken(token);
-  }, [token, hydrateWithToken]);
+  }, [isGuest, token, hydrateWithToken]);
 
   const refreshBookNotes = useCallback(
     async (bookId: string) => {
-      if (!token) return;
+      if (isGuest || !token) return;
       const rows = await fetchBookNotesApi(token, bookId);
       const mapped = rows.map(mapNote);
       setNotes((prev) => {
@@ -520,7 +558,7 @@ export function TheiaStoreProvider({ children }: { children: React.ReactNode }) 
         return next;
       });
     },
-    [token, applyCountsToBooks]
+    [isGuest, token, applyCountsToBooks]
   );
 
   const requireToken = useCallback(() => {
@@ -534,6 +572,10 @@ export function TheiaStoreProvider({ children }: { children: React.ReactNode }) 
       optimistic: (n: BookMemoryNote) => BookMemoryNote,
       patch: Parameters<typeof patchNoteApi>[2]
     ) => {
+      if (isGuest) {
+        setNotes((prev) => prev.map((n) => (n.id === noteId ? optimistic(n) : n)));
+        return;
+      }
       const authToken = requireToken();
       let snapshot: BookMemoryNote[] = [];
       setNotes((prev) => {
@@ -549,7 +591,7 @@ export function TheiaStoreProvider({ children }: { children: React.ReactNode }) 
         throw err;
       }
     },
-    [requireToken]
+    [isGuest, requireToken]
   );
 
   const submitIntakeTurn = useCallback(
@@ -565,6 +607,130 @@ export function TheiaStoreProvider({ children }: { children: React.ReactNode }) 
       turnsSinceLastFollowup?: number;
       signal?: AbortSignal;
     }) => {
+      if (isGuest) {
+        const targetBook =
+          books.find((b) => b.id === (params.activeBookId ?? activeBookId)) ??
+          books[0] ??
+          null;
+        const rawText = (params.text ?? '').trim();
+        const isVoiceOnly = !rawText && Boolean(params.audioUri);
+        const low = rawText.toLowerCase();
+
+        // Block adding or deleting books in Guest Mode
+        if (
+          /\b(start a new book|add (a )?new book|add book|create book|delete book|remove book)\b/i.test(
+            low
+          )
+        ) {
+          const blocked: IntakeTurnResult = {
+            activeBook: targetBook,
+            chapter: targetBook?.currentChapter ?? null,
+            replyText:
+              'Sign in to add or remove books from your shelf. In Guest Mode, you can log thoughts on any of the pre-loaded classics!',
+            replyAudioBase64: null,
+            transcript: rawText || null,
+            optionalFollowupQuestion: null,
+            createdNoteId: null,
+            detectedLang: params.languageCode ?? 'en-IN',
+            gateDecision: 'log_only',
+            updates: [],
+          };
+          setLastIntake(blocked);
+          return blocked;
+        }
+
+        // Anti-spoiler lock for active classics in Guest Mode
+        if (
+          targetBook &&
+          targetBook.status === 'reading' &&
+          /\b(spoiler|who is the (killer|murderer|culprit)|ending|how does it end|who dies)\b/i.test(
+            low
+          )
+        ) {
+          const refusal: IntakeTurnResult = {
+            activeBook: targetBook,
+            chapter: targetBook.currentChapter,
+            replyText: `I’m locked strictly to Chapter ${targetBook.currentChapter} of ${targetBook.title}, so I won’t reveal anything ahead even if you ask!`,
+            replyAudioBase64: null,
+            transcript: rawText || null,
+            optionalFollowupQuestion: null,
+            createdNoteId: null,
+            detectedLang: params.languageCode ?? 'en-IN',
+            gateDecision: 'log_only',
+            updates: [],
+          };
+          setLastIntake(refusal);
+          return refusal;
+        }
+
+        const savedText = isVoiceOnly
+          ? `Voice reflection logged in Guest Mode for ${targetBook?.shortTitle ?? 'this chapter'} (Sign in for live Sarvam audio transcription).`
+          : rawText;
+
+        const newNoteId = `guest-note-${Date.now()}`;
+        const chapter = targetBook?.currentChapter ?? 1;
+
+        if (targetBook && savedText) {
+          const newNote: BookMemoryNote = {
+            id: newNoteId,
+            bookId: targetBook.id,
+            chapter,
+            chapterGroupLabel: `CH. ${chapter} · GUEST NOTE`,
+            timestampLabel: 'JUST NOW',
+            rawTranscript: savedText,
+            cleanedNote: savedText,
+            tags: [targetBook.status === 'finished' ? 'REREAD' : 'REACTION'],
+            dropFollowupQa: false,
+            includeInReview: true,
+            pinned: false,
+            createdAt: new Date().toISOString(),
+          };
+          const nextNotes = [newNote, ...notes];
+          setNotes(nextNotes);
+          setBooks((prev) =>
+            applyCountsToBooks(
+              prev.map((b) =>
+                b.id === targetBook.id
+                  ? { ...b, updatedAt: new Date().toISOString() }
+                  : b
+              ),
+              nextNotes
+            )
+          );
+          setProfile((prev) =>
+            prev ? { ...prev, notesCount: nextNotes.length } : prev
+          );
+        }
+
+        const guestResult: IntakeTurnResult = {
+          activeBook: targetBook,
+          chapter,
+          replyText: isVoiceOnly
+            ? `Saved your voice note to Ch. ${chapter} of ${targetBook?.title ?? 'your book'} in this Guest session.`
+            : `Saved to Ch. ${chapter} of ${targetBook?.title ?? 'your book'}. Sign in anytime to keep your thoughts permanently!`,
+          replyAudioBase64: null,
+          transcript: savedText || null,
+          optionalFollowupQuestion: null,
+          createdNoteId: targetBook && savedText ? newNoteId : null,
+          detectedLang: params.languageCode ?? 'en-IN',
+          gateDecision: 'log_only',
+          updates:
+            targetBook && savedText
+              ? [
+                  {
+                    kind: 'thought_saved',
+                    label: `Saved to Ch. ${chapter}`,
+                    bookId: targetBook.id,
+                    chapter,
+                    noteId: newNoteId,
+                  },
+                ]
+              : [],
+        };
+        setLastIntake(guestResult);
+        return guestResult;
+      }
+
       const authToken = requireToken();
       setError(null);
       const noteId = makeUuidV4();
@@ -588,17 +754,82 @@ export function TheiaStoreProvider({ children }: { children: React.ReactNode }) 
       await hydrateWithToken(authToken);
       return result;
     },
-    [requireToken, hydrateWithToken, profile]
+    [isGuest, books, activeBookId, notes, applyCountsToBooks, requireToken, hydrateWithToken, profile]
+  );
+
+  const addRereadThought = useCallback(
+    async (bookId: string, chapter: number, text: string) => {
+      const cleaned = text.trim();
+      if (!cleaned) return;
+      const targetBook = books.find((b) => b.id === bookId);
+      if (!targetBook) return;
+
+      if (isGuest) {
+        const newNote: BookMemoryNote = {
+          id: `guest-reread-${Date.now()}`,
+          bookId,
+          chapter,
+          chapterGroupLabel: `CH. ${chapter} · REREAD (2ND PASS)`,
+          timestampLabel: 'JUST NOW',
+          rawTranscript: cleaned,
+          cleanedNote: cleaned,
+          tags: ['REREAD'],
+          dropFollowupQa: false,
+          includeInReview: true,
+          pinned: false,
+          createdAt: new Date().toISOString(),
+        };
+        const nextNotes = [newNote, ...notes];
+        setNotes(nextNotes);
+        setBooks((prev) => applyCountsToBooks(prev, nextNotes));
+        setProfile((prev) =>
+          prev ? { ...prev, notesCount: nextNotes.length } : prev
+        );
+        return;
+      }
+
+      await submitIntakeTurn({
+        text: `On my reread of "${targetBook.title}", chapter ${chapter}: ${cleaned}`,
+        activeBookId: bookId,
+        speakReply: false,
+      });
+    },
+    [books, isGuest, notes, applyCountsToBooks, submitIntakeTurn]
   );
 
   const updateProfile = useCallback(
     async (patch: Parameters<typeof patchProfileApi>[1]) => {
+      if (isGuest) {
+        let nextProfile: UserProfile | null = null;
+        setProfile((prev) => {
+          if (!prev) return prev;
+          nextProfile = {
+            ...prev,
+            displayName:
+              patch.display_name !== undefined
+                ? patch.display_name ?? prev.displayName
+                : prev.displayName,
+            avatarUrl:
+              patch.avatar_url !== undefined ? patch.avatar_url : prev.avatarUrl,
+            bio: patch.bio !== undefined ? patch.bio ?? '' : prev.bio,
+            location:
+              patch.location !== undefined ? patch.location ?? '' : prev.location,
+            preferredLanguage:
+              patch.preferred_language ?? prev.preferredLanguage,
+            preferredVoice: patch.preferred_voice ?? prev.preferredVoice,
+            autoSpeakReplies:
+              patch.auto_speak_replies ?? prev.autoSpeakReplies,
+          };
+          return nextProfile;
+        });
+        return nextProfile ?? profile!;
+      }
       const authToken = requireToken();
       const updated = mapProfile(await patchProfileApi(authToken, patch));
       setProfile(updated);
       return updated;
     },
-    [requireToken]
+    [isGuest, profile, requireToken]
   );
 
   const updateBook = useCallback(
@@ -606,6 +837,23 @@ export function TheiaStoreProvider({ children }: { children: React.ReactNode }) 
       bookId: string,
       patch: Parameters<typeof patchBookApi>[2]
     ) => {
+      if (isGuest) {
+        setBooks((prev) =>
+          prev.map((b) =>
+            b.id === bookId
+              ? {
+                  ...b,
+                  status: patch.status ?? b.status,
+                  currentChapter: patch.current_chapter ?? b.currentChapter,
+                  rating: patch.rating !== undefined ? patch.rating : b.rating,
+                  posted: patch.posted ?? b.posted,
+                  updatedAt: new Date().toISOString(),
+                }
+              : b
+          )
+        );
+        return;
+      }
       const authToken = requireToken();
       const updated = await patchBookApi(authToken, bookId, patch);
       setBooks((prev) => {
@@ -618,7 +866,7 @@ export function TheiaStoreProvider({ children }: { children: React.ReactNode }) 
         );
       });
     },
-    [requireToken, notes]
+    [isGuest, requireToken, notes]
   );
 
   const generateDraft = useCallback(
@@ -627,6 +875,25 @@ export function TheiaStoreProvider({ children }: { children: React.ReactNode }) 
       platform: DraftPlatform,
       reviewMode: ReviewMode = 'deep_editorial'
     ) => {
+      if (isGuest) {
+        const targetBook = books.find((b) => b.id === bookId);
+        if (!targetBook) throw new Error('Book not found');
+        const bookNotes = notes.filter((n) => n.bookId === bookId);
+        const existingVersions = drafts.filter((d) => d.bookId === bookId);
+        const nextVer =
+          existingVersions.reduce((mx, d) => Math.max(mx, d.version), 0) + 1;
+        const mapped = buildGuestDraft(
+          targetBook,
+          bookNotes,
+          platform,
+          reviewMode,
+          nextVer
+        );
+        setDrafts((prev) =>
+          [...prev, mapped].sort((a, b) => a.version - b.version)
+        );
+        return mapped;
+      }
       const authToken = requireToken();
       const raw = await generateDraftApi(authToken, bookId, platform, reviewMode);
       const notesById = new Map(notes.map((n) => [n.id, n]));
@@ -641,7 +908,7 @@ export function TheiaStoreProvider({ children }: { children: React.ReactNode }) 
         .catch(() => {});
       return mapped;
     },
-    [requireToken, notes]
+    [isGuest, books, notes, drafts, requireToken]
   );
 
   const addCommentRevision = useCallback(
@@ -652,6 +919,27 @@ export function TheiaStoreProvider({ children }: { children: React.ReactNode }) 
       targetParagraphId?: string | null,
       reviewMode?: ReviewMode
     ) => {
+      if (isGuest) {
+        const targetBook = books.find((b) => b.id === bookId);
+        if (!targetBook) throw new Error('Book not found');
+        const bookNotes = notes.filter((n) => n.bookId === bookId);
+        const existingVersions = drafts.filter((d) => d.bookId === bookId);
+        const nextVer =
+          existingVersions.reduce((mx, d) => Math.max(mx, d.version), 0) + 1;
+        const mapped = buildGuestDraft(
+          targetBook,
+          bookNotes,
+          platform,
+          reviewMode ?? 'deep_editorial',
+          nextVer,
+          comment,
+          targetParagraphId
+        );
+        setDrafts((prev) =>
+          [...prev, mapped].sort((a, b) => a.version - b.version)
+        );
+        return mapped;
+      }
       const authToken = requireToken();
       const raw = await reviseDraftApi(authToken, bookId, {
         comment,
@@ -668,46 +956,85 @@ export function TheiaStoreProvider({ children }: { children: React.ReactNode }) 
       );
       return mapped;
     },
-    [requireToken, notes]
+    [isGuest, books, notes, drafts, requireToken]
   );
 
   const suggestBookRating = useCallback(
     async (bookId: string) => {
+      if (isGuest) {
+        const targetBook = books.find((b) => b.id === bookId);
+        if (!targetBook) throw new Error('Book not found');
+        return buildGuestSuggestedRating(
+          targetBook,
+          notes.filter((n) => n.bookId === bookId)
+        );
+      }
       const authToken = requireToken();
       const raw = await suggestBookRatingApi(authToken, bookId);
       return mapSuggestedRating(raw);
     },
-    [requireToken]
+    [isGuest, books, notes, requireToken]
   );
 
   const refreshTracker = useCallback(async () => {
-    if (!token) return null;
+    if (isGuest || !token) return null;
     const raw = await fetchTrackerMeApi(token);
     const mapped = mapTrackerSummary(raw);
     setTracker(mapped);
     return mapped;
-  }, [token]);
+  }, [isGuest, token]);
 
   const refreshLeaderboard = useCallback(async () => {
-    if (!token) return null;
+    if (isGuest || !token) return null;
     const raw = await fetchLeaderboardApi(token);
     const mapped = mapLeaderboard(raw);
     setLeaderboard(mapped);
     return mapped;
-  }, [token]);
+  }, [isGuest, token]);
 
   const updateReadingGoal = useCallback(
     async (dailyGoalMinutes: number) => {
+      if (isGuest) {
+        setProfile((prev) => (prev ? { ...prev, dailyGoalMinutes } : prev));
+        return;
+      }
       const authToken = requireToken();
       const updated = mapProfile(await patchTrackerGoalApi(authToken, dailyGoalMinutes));
       setProfile(updated);
       setTracker((prev) => (prev ? { ...prev, dailyGoalMinutes } : prev));
     },
-    [requireToken]
+    [isGuest, requireToken]
   );
 
   const logReadingSession = useCallback(
     async (minutes: number, bookId?: string | null) => {
+      if (isGuest) {
+        const earned = 5;
+        setTracker((prev) =>
+          prev
+            ? {
+                ...prev,
+                todayMinutes: prev.todayMinutes + minutes,
+                totalPoints: prev.totalPoints + earned,
+                readingPoints: prev.readingPoints + earned,
+              }
+            : prev
+        );
+        setProfile((prev) =>
+          prev ? { ...prev, totalPoints: prev.totalPoints + earned } : prev
+        );
+        setLeaderboard((prev) =>
+          prev
+            ? {
+                ...prev,
+                entries: prev.entries.map((e) =>
+                  e.isCurrentUser ? { ...e, totalPoints: e.totalPoints + earned } : e
+                ),
+              }
+            : prev
+        );
+        return earned;
+      }
       const authToken = requireToken();
       const log = await logReadingSessionApi(authToken, {
         book_id: bookId ?? null,
@@ -716,11 +1043,19 @@ export function TheiaStoreProvider({ children }: { children: React.ReactNode }) 
       await refreshTracker();
       return log.points;
     },
-    [requireToken, refreshTracker]
+    [isGuest, requireToken, refreshTracker]
   );
 
   const logReviewShare = useCallback(
     async (platform: DraftPlatform, bookId?: string | null) => {
+      if (isGuest) {
+        if (bookId) {
+          setBooks((prev) =>
+            prev.map((b) => (b.id === bookId ? { ...b, posted: true } : b))
+          );
+        }
+        return 15;
+      }
       const authToken = requireToken();
       const log = await logReviewShareApi(authToken, {
         book_id: bookId ?? null,
@@ -734,7 +1069,7 @@ export function TheiaStoreProvider({ children }: { children: React.ReactNode }) 
       await refreshTracker();
       return log.points;
     },
-    [requireToken, refreshTracker]
+    [isGuest, requireToken, refreshTracker]
   );
 
   const translateText = useCallback(
@@ -776,6 +1111,16 @@ export function TheiaStoreProvider({ children }: { children: React.ReactNode }) 
 
   const generateRecap = useCallback(
     async (bookId: string) => {
+      if (isGuest) {
+        const targetBook = books.find((b) => b.id === bookId);
+        if (!targetBook) throw new Error('Book not found');
+        const mapped = buildGuestRecap(
+          targetBook,
+          notes.filter((n) => n.bookId === bookId)
+        );
+        setRecaps((prev) => ({ ...prev, [bookId]: mapped }));
+        return mapped;
+      }
       const authToken = requireToken();
       const raw = await generateRecapApi(authToken, bookId);
       let audioUri = getCachedRecapPath(bookId, raw.up_to_chapter);
@@ -805,7 +1150,7 @@ export function TheiaStoreProvider({ children }: { children: React.ReactNode }) 
       setRecaps((prev) => ({ ...prev, [bookId]: mapped }));
       return mapped;
     },
-    [requireToken]
+    [isGuest, books, notes, requireToken]
   );
 
   const fetchOnboardingRecommendations = useCallback(
@@ -927,6 +1272,10 @@ export function TheiaStoreProvider({ children }: { children: React.ReactNode }) 
 
   const removeTrait = useCallback(
     async (traitId: string) => {
+      if (isGuest) {
+        setTraits((prev) => prev.filter((t) => t.id !== traitId));
+        return;
+      }
       const authToken = requireToken();
       const snapshot = traits;
       setTraits((prev) => prev.filter((t) => t.id !== traitId));
@@ -938,11 +1287,14 @@ export function TheiaStoreProvider({ children }: { children: React.ReactNode }) 
         throw err;
       }
     },
-    [requireToken, traits]
+    [isGuest, requireToken, traits]
   );
 
   const deleteBook = useCallback(
     async (bookId: string) => {
+      if (isGuest) {
+        throw new Error('Sign in to remove books from your shelf.');
+      }
       const authToken = requireToken();
       const prevBooks = books;
       const prevNotes = notes;
@@ -977,11 +1329,20 @@ export function TheiaStoreProvider({ children }: { children: React.ReactNode }) 
         throw err;
       }
     },
-    [requireToken, books, notes, drafts, recaps, activeBookId]
+    [isGuest, requireToken, books, notes, drafts, recaps, activeBookId]
   );
 
   const deleteNote = useCallback(
     async (noteId: string) => {
+      if (isGuest) {
+        const nextNotes = notes.filter((n) => n.id !== noteId);
+        setNotes(nextNotes);
+        setBooks((curr) => applyCountsToBooks(curr, nextNotes));
+        setProfile((prev) =>
+          prev ? { ...prev, notesCount: nextNotes.length } : prev
+        );
+        return;
+      }
       const authToken = requireToken();
       const prevNotes = notes;
       const prevBooks = books;
@@ -998,7 +1359,7 @@ export function TheiaStoreProvider({ children }: { children: React.ReactNode }) 
         throw err;
       }
     },
-    [requireToken, notes, books, applyCountsToBooks]
+    [isGuest, requireToken, notes, books, applyCountsToBooks]
   );
 
   const activeBook = useMemo(
@@ -1009,7 +1370,11 @@ export function TheiaStoreProvider({ children }: { children: React.ReactNode }) 
   const value = useMemo<TheiaStoreValue>(
     () => ({
       authReady,
-      isAuthenticated: Boolean(token),
+      isAuthenticated: Boolean(token) || isGuest,
+      isGuest,
+      enterGuestMode,
+      touchBookRecency,
+      addRereadThought,
       userEmail,
       profile,
       updateProfile,
@@ -1107,6 +1472,10 @@ export function TheiaStoreProvider({ children }: { children: React.ReactNode }) 
     [
       authReady,
       token,
+      isGuest,
+      enterGuestMode,
+      touchBookRecency,
+      addRereadThought,
       userEmail,
       profile,
       updateProfile,

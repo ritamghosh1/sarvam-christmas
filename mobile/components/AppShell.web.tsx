@@ -2,7 +2,6 @@ import { useRouter } from 'expo-router';
 import {
   AudioWaveform,
   BookMarked,
-  Home,
   Mic,
   Plus,
   Trophy,
@@ -13,7 +12,6 @@ import { Image, Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useResponsive } from '../lib/responsive';
 import { useTheiaStore } from '../lib/store';
-import { getLanguageOption } from '../lib/types';
 import { useLogoAnimation } from './LogoAnimationModal';
 
 export interface AppShellProps {
@@ -24,11 +22,10 @@ export interface AppShellProps {
 }
 
 /**
- * Dedicated Web Shell (automatically resolved by Metro for Web builds only):
- * - Desktop Web (>= 900px): Persistent editorial left sidebar + glowing active bar +
- *   magnetic CTAs + ambient warm canvas glow.
+ * Unified Minimal Editorial Web Shell (Top Masthead across every page):
+ * - Desktop Web (>= 900px): Single-row top bar with Theia mark on the left and
+ *   clean Shelf / Ranks / Profile navigation on the right. No left sidebar.
  * - Narrow Web (< 900px): Clean responsive bottom navigation bar.
- * Native iOS / Android use `AppShell.tsx` and never bundle this web code.
  */
 export function AppShell({
   activeTab,
@@ -38,11 +35,8 @@ export function AppShell({
 }: AppShellProps) {
   const router = useRouter();
   const { isDesktopWeb } = useResponsive();
-  const { profile, userEmail, books } = useTheiaStore();
+  const { isGuest, signOut } = useTheiaStore();
   const { triggerLogoSplash } = useLogoAnimation();
-
-  const activeLang = getLanguageOption(profile?.preferredLanguage);
-  const readingCount = books.filter((b) => b.status === 'reading').length;
 
   const handleMic = () => {
     if (onMicPress) {
@@ -52,256 +46,135 @@ export function AppShell({
     }
   };
 
+  const handleSignInFromGuest = async () => {
+    await signOut();
+    router.replace('/');
+  };
+
   if (isDesktopWeb) {
     const navItems: {
-      key: 'home' | 'shelf' | 'tracker';
+      key: 'shelf' | 'tracker' | 'profile';
       label: string;
-      icon: typeof Home;
       onPress: () => void;
-      badge?: string;
     }[] = [
       {
-        key: 'home',
-        label: 'Reading Desk',
-        icon: Home,
-        onPress: () => router.replace('/'),
-        badge: readingCount > 0 ? String(readingCount) : undefined,
-      },
-      {
         key: 'shelf',
-        label: 'My Shelf',
-        icon: BookMarked,
-        onPress: () => router.push('/shelf'),
-        badge: books.length > 0 ? String(books.length) : undefined,
+        label: 'Shelf',
+        onPress: () => router.replace('/shelf'),
       },
       {
         key: 'tracker',
-        label: 'Tracker & Ranks',
-        icon: Trophy,
+        label: 'Ranks',
         onPress: () => router.push('/tracker'),
+      },
+      {
+        key: 'profile',
+        label: 'Profile',
+        onPress: () => router.push('/profile'),
       },
     ];
 
-    const displayName =
-      profile?.displayName?.trim() || userEmail?.split('@')[0] || 'Reader';
-    const initial = displayName[0]?.toUpperCase() ?? 'T';
+    const resolvedActive = activeTab === 'home' ? 'shelf' : activeTab;
 
     return (
-      <View className="flex-1 flex-row bg-background">
-        {/* Persistent Editorial Left Sidebar */}
-        <View
-          className="bg-surface border-r border-line px-5 py-6 justify-between"
-          style={{ width: 268 }}
-        >
-          <View className="gap-7">
-            {/* Brand Lockup (Concept C) */}
-            <Pressable
-              onPress={() => triggerLogoSplash(activeTab !== 'home')}
-              accessibilityLabel="Play Theia logo animation and go home"
-              className="web-btn flex-row items-center gap-3 px-1"
-            >
-              <View style={{ position: 'relative', width: 40, height: 40 }}>
+      <View className="flex-1 shelf3d-paper">
+        {/* Guest Mode Banner */}
+        {isGuest && (
+          <View
+            className="border-b px-6 md:px-10 py-2.5"
+            style={{
+              backgroundColor: '#FBF1D6',
+              borderColor: 'rgba(222, 173, 85, 0.65)',
+            }}
+          >
+            <View className="w-full max-w-[1160px] self-center flex-row items-center justify-between gap-3 flex-wrap">
+              <View className="flex-row items-center gap-2.5 flex-1 min-w-[220px]">
                 <View
-                  pointerEvents="none"
-                  className="web-ring-pulse"
-                  style={{
-                    position: 'absolute',
-                    inset: 0,
-                    borderRadius: 20,
-                    borderWidth: 1.5,
-                    borderColor: 'rgba(222, 173, 85, 0.55)',
-                  }}
-                />
-                <Image
-                  source={require('../assets/logo-mark.png')}
-                  style={{ width: 40, height: 40, borderRadius: 20 }}
-                  accessibilityLabel="Theia logo"
-                />
-              </View>
-              <View>
-                <Text className="font-headline text-headline-md text-ink leading-[24px]">
-                  Theia
-                </Text>
-                <Text className="font-mono text-[10px] tracking-[0.9px] text-muted uppercase">
-                  Reading Companion
+                  className="px-2.5 py-0.5 rounded-full"
+                  style={{ backgroundColor: '#DEAD55' }}
+                >
+                  <Text className="font-mono-bold text-[10px] text-ink uppercase">
+                    Guest Mode
+                  </Text>
+                </View>
+                <Text className="font-body text-[13px] text-ink flex-1">
+                  Exploring pre-loaded classics · Sign in to add/remove books or use Live Voice.
                 </Text>
               </View>
+              <Pressable
+                onPress={() => void handleSignInFromGuest()}
+                className="px-3.5 py-1.5 rounded-full bg-primary"
+              >
+                <Text className="font-label text-[11px] text-on-primary">
+                  Sign In / Sign Up
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        )}
+
+        {/* Minimal Single-Row Top Masthead */}
+        <View className="border-b border-line px-6 md:px-10 py-4 bg-background/90">
+          <View className="w-full max-w-[1160px] self-center flex-row items-center justify-between gap-4">
+            <Pressable
+              onPress={() => triggerLogoSplash(resolvedActive !== 'shelf')}
+              accessibilityLabel="Play Theia logo animation and go to Shelf"
+              className="flex-row items-center gap-2.5 shrink-0"
+            >
+              <Image
+                source={require('../assets/logo-mark.png')}
+                style={{ width: 32, height: 32, borderRadius: 16 }}
+                accessibilityLabel="Theia logo"
+              />
+              <Text className="font-body-medium text-[18px] text-ink tracking-[-0.4px]">
+                Theia
+              </Text>
             </Pressable>
 
-            {/* Primary Navigation */}
-            <View className="gap-1.5">
-              <Text className="font-mono-bold text-[10px] tracking-[1px] text-muted uppercase px-3 pb-1">
-                Workspace
-              </Text>
+            <View className="flex-row items-center gap-6">
               {navItems.map((item) => {
-                const isActive = item.key === activeTab;
-                const Icon = item.icon;
+                const isActive = item.key === resolvedActive;
                 return (
-                  <Pressable
-                    key={item.key}
-                    onPress={item.onPress}
-                    className={`web-nav-pill flex-row items-center justify-between px-3 py-2.5 rounded-md border ${
-                      isActive
-                        ? 'bg-primary-soft border-primary/25'
-                        : 'bg-transparent border-transparent hover:bg-surface-2'
-                    }`}
-                  >
-                    {isActive && <View className="web-nav-active-bar" />}
-                    <View className="flex-row items-center gap-3">
-                      <Icon
-                        size={18}
-                        color={isActive ? '#005552' : '#67635C'}
-                        strokeWidth={isActive ? 2.2 : 1.8}
-                      />
-                      <Text
-                        className={`font-label text-label-lg ${
-                          isActive ? 'text-primary' : 'text-ink-2'
-                        }`}
-                      >
-                        {item.label}
-                      </Text>
-                    </View>
-                    {item.badge && (
-                      <View
-                        className={`px-2 py-0.5 rounded-full ${
-                          isActive ? 'bg-primary/15' : 'bg-surface-2'
-                        }`}
-                      >
-                        <Text
-                          className={`font-mono-bold text-[10px] ${
-                            isActive ? 'text-primary' : 'text-muted'
-                          }`}
-                        >
-                          {item.badge}
-                        </Text>
-                      </View>
-                    )}
+                  <Pressable key={item.key} onPress={item.onPress}>
+                    <Text
+                      className={`text-[13px] ${
+                        isActive
+                          ? 'font-label text-ink underline'
+                          : 'font-body-medium text-ink-2 hover:text-ink'
+                      }`}
+                      style={
+                        isActive
+                          ? ({
+                              textUnderlineOffset: '5px',
+                              textDecorationThickness: '1px',
+                            } as object)
+                          : undefined
+                      }
+                    >
+                      {item.label}
+                    </Text>
                   </Pressable>
                 );
               })}
-            </View>
 
-            {/* Primary Editorial Action Stack */}
-            <View className="gap-2.5 pt-2 border-t border-line">
-              <Pressable
-                onPress={handleMic}
-                accessibilityLabel="Talk to Theia"
-                className="web-btn web-magnetic web-mic-aura flex-row items-center justify-center gap-2 py-3 rounded-md bg-terracotta active:opacity-90"
-                style={{
-                  shadowColor: '#172726',
-                  shadowOpacity: 0.1,
-                  shadowRadius: 8,
-                  shadowOffset: { width: 0, height: 3 },
-                }}
-              >
-                <Mic size={17} color="#FFFFFF" strokeWidth={2.2} />
-                <Text className="font-label text-label-lg text-on-terracotta">
-                  Talk to Theia
-                </Text>
-              </Pressable>
-
-              <Pressable
-                onPress={() => router.push('/live')}
-                accessibilityLabel="Start live voice chat"
-                className="web-btn web-magnetic flex-row items-center justify-center gap-2 py-2.5 rounded-md bg-primary-soft border border-primary/30 active:opacity-90"
-              >
-                <AudioWaveform size={16} color="#004340" strokeWidth={2.2} />
-                <Text className="font-label text-label-md text-on-primary-soft">
-                  Live Voice
-                </Text>
-              </Pressable>
-
-              {onNewBookPress && (
+              {onNewBookPress && !isGuest && (
                 <Pressable
                   onPress={onNewBookPress}
                   accessibilityLabel="Add new book"
-                  className="web-btn web-magnetic web-cta-shimmer flex-row items-center justify-center gap-2 py-2.5 rounded-md bg-primary active:opacity-90"
+                  className="flex-row items-center gap-1.5 px-3 py-1.5 rounded-full bg-ink active:opacity-85"
                 >
-                  <Plus size={16} color="#FFFCF6" strokeWidth={2.4} />
-                  <Text className="font-label text-label-md text-on-primary">
+                  <Plus size={13} color="#FAF4EB" strokeWidth={2.4} />
+                  <Text className="font-label text-[12px] text-background">
                     New Book
                   </Text>
                 </Pressable>
               )}
             </View>
           </View>
-
-          {/* Bottom Profile & Language Card (single Profile entry point) */}
-          <Pressable
-            onPress={() => router.push('/profile')}
-            className={`web-spotlight web-card-hover web-btn flex-row items-center gap-3 p-3 rounded-lg border ${
-              activeTab === 'profile'
-                ? 'bg-primary-soft border-primary/35'
-                : 'bg-background border-line hover:bg-surface-2'
-            }`}
-          >
-            <View className="w-9 h-9 rounded-full bg-inverse items-center justify-center">
-              <Text className="font-headline text-title-md text-on-inverse">
-                {initial}
-              </Text>
-            </View>
-            <View className="flex-1 min-w-0">
-              <Text
-                className="font-label text-label-md text-ink"
-                numberOfLines={1}
-              >
-                {displayName}
-              </Text>
-              <Text
-                className="font-mono text-[10px] text-muted"
-                numberOfLines={1}
-              >
-                {activeLang.native} · {activeLang.short}
-              </Text>
-            </View>
-          </Pressable>
         </View>
 
-        {/* Main Wide Web Canvas */}
-        <View
-          className="flex-1 bg-background overflow-hidden"
-          style={{ position: 'relative' }}
-        >
-          <View
-            pointerEvents="none"
-            className="web-orb-a"
-            style={{
-              position: 'absolute',
-              top: -140,
-              right: -120,
-              width: 380,
-              height: 380,
-              borderRadius: 999,
-              backgroundColor: 'rgba(222, 173, 85, 0.14)',
-              ...({ filter: 'blur(78px)' } as object),
-            }}
-          />
-          <View
-            pointerEvents="none"
-            className="web-orb-b"
-            style={{
-              position: 'absolute',
-              bottom: -160,
-              left: -80,
-              width: 340,
-              height: 340,
-              borderRadius: 999,
-              backgroundColor: 'rgba(184, 78, 30, 0.09)',
-              ...({ filter: 'blur(82px)' } as object),
-            }}
-          />
-          <View
-            className="flex-1 web-fade-in"
-            style={{
-              width: '100%',
-              maxWidth: 1120,
-              alignSelf: 'center',
-              zIndex: 1,
-            }}
-          >
-            {children}
-          </View>
-        </View>
+        {/* Main Archival Paper Canvas */}
+        <View className="flex-1 web-fade-in">{children}</View>
       </View>
     );
   }
@@ -319,40 +192,22 @@ export function AppShell({
             shadowOpacity: 0.05,
             shadowRadius: 10,
             shadowOffset: { width: 0, height: -2 },
+            elevation: 6,
           }}
         >
           <Pressable
-            onPress={() => router.replace('/')}
-            className="web-btn flex-1 min-w-0 items-center gap-1 py-1"
-          >
-            <Home
-              size={20}
-              color={activeTab === 'home' ? '#005552' : '#67635C'}
-              strokeWidth={activeTab === 'home' ? 2.2 : 1.8}
-            />
-            <Text
-              numberOfLines={1}
-              className={`font-label text-[10px] ${
-                activeTab === 'home' ? 'text-primary' : 'text-ink-2'
-              }`}
-            >
-              Home
-            </Text>
-          </Pressable>
-
-          <Pressable
-            onPress={() => router.push('/shelf')}
-            className="web-btn flex-1 min-w-0 items-center gap-1 py-1"
+            onPress={() => router.replace('/shelf')}
+            className="flex-1 min-w-0 items-center gap-1 py-1"
           >
             <BookMarked
               size={20}
-              color={activeTab === 'shelf' ? '#005552' : '#67635C'}
-              strokeWidth={activeTab === 'shelf' ? 2.2 : 1.8}
+              color={activeTab === 'shelf' || activeTab === 'home' ? '#005552' : '#67635C'}
+              strokeWidth={activeTab === 'shelf' || activeTab === 'home' ? 2.2 : 1.8}
             />
             <Text
               numberOfLines={1}
               className={`font-label text-[10px] ${
-                activeTab === 'shelf' ? 'text-primary' : 'text-ink-2'
+                activeTab === 'shelf' || activeTab === 'home' ? 'text-primary' : 'text-ink-2'
               }`}
             >
               Shelf
@@ -364,7 +219,7 @@ export function AppShell({
               <Pressable
                 onPress={handleMic}
                 accessibilityLabel="Start classic push-to-talk turn"
-                className="web-btn web-mic-aura w-14 h-14 rounded-full bg-terracotta border-4 border-background items-center justify-center"
+                className="w-14 h-14 rounded-full bg-terracotta border-4 border-background items-center justify-center active:opacity-90"
               >
                 <Mic size={22} color="#FFFFFF" strokeWidth={2.2} />
               </Pressable>
@@ -375,7 +230,7 @@ export function AppShell({
               <Pressable
                 onPress={() => router.push('/live')}
                 accessibilityLabel="Start live voice chat"
-                className="web-btn w-14 h-14 rounded-full bg-primary border-4 border-background items-center justify-center"
+                className="w-14 h-14 rounded-full bg-primary border-4 border-background items-center justify-center active:opacity-90"
               >
                 <AudioWaveform size={22} color="#FFFCF6" strokeWidth={2.2} />
               </Pressable>
@@ -385,7 +240,7 @@ export function AppShell({
 
           <Pressable
             onPress={() => router.push('/tracker')}
-            className="web-btn flex-1 min-w-0 items-center gap-1 py-1"
+            className="flex-1 min-w-0 items-center gap-1 py-1"
           >
             <Trophy
               size={20}
@@ -404,7 +259,7 @@ export function AppShell({
 
           <Pressable
             onPress={() => router.push('/profile')}
-            className="web-btn flex-1 min-w-0 items-center gap-1 py-1"
+            className="flex-1 min-w-0 items-center gap-1 py-1"
           >
             <User
               size={20}

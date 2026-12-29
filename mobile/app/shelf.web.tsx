@@ -2,6 +2,8 @@ import { useRouter } from 'expo-router';
 import {
   Check,
   CheckCircle2,
+  HelpCircle,
+  Lock,
   Plus,
   Sparkles,
   Trash2,
@@ -11,12 +13,15 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
+  Modal,
   Pressable,
   ScrollView,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { BookCover } from '../components/BookCover';
+import { BookOpenOverlay } from '../components/BookOpenOverlay.web';
 import { ConfirmDeleteModal } from '../components/ConfirmDeleteModal';
 import { useLogoAnimation } from '../components/LogoAnimationModal';
 import { PostCompletionRecModal } from '../components/PostCompletionRecModal';
@@ -59,11 +64,15 @@ export default function ShelfWebScreen() {
   const router = useRouter();
   const { triggerLogoSplash } = useLogoAnimation();
   const {
+    isGuest,
+    signOut,
     books,
     traits,
     removeTrait,
     activeBook,
     setActiveBookId,
+    touchBookRecency,
+    addRereadThought,
     updateBook,
     deleteBook,
     submitIntakeTurn,
@@ -72,8 +81,11 @@ export default function ShelfWebScreen() {
     preferredGenres,
   } = useTheiaStore();
 
-  const [filter, setFilter] = useState<ShelfFilter>('all');
+  const [filter, setFilter] = useState<ShelfFilter>('reading');
   const [selectedId, setSelectedId] = useState<string | null>(activeBook?.id ?? null);
+  const [openingBookId, setOpeningBookId] = useState<string | null>(null);
+  const [guestTourOpen, setGuestTourOpen] = useState(false);
+  const [guestAuthPrompt, setGuestAuthPrompt] = useState<string | null>(null);
   const [finishingId, setFinishingId] = useState<string | null>(null);
   const [bookPendingDelete, setBookPendingDelete] = useState<Book | null>(null);
   const [deletingBook, setDeletingBook] = useState(false);
@@ -81,17 +93,51 @@ export default function ShelfWebScreen() {
   const [addingRecId, setAddingRecId] = useState<string | null>(null);
   const [addedRecIds, setAddedRecIds] = useState<Record<string, boolean>>({});
   const [liveNextReads, setLiveNextReads] = useState<RecommendedBook[] | null>(null);
-  const [loadingNextReads, setLoadingNextReads] = useState(false);
+  const [loadingNextReads, setLoadingNextReads] = useState(true);
   const [selectedRecBook, setSelectedRecBook] = useState<RecommendedBook | null>(null);
 
-  const readingBooks = useMemo(() => books.filter((b) => b.status === 'reading'), [books]);
-  const finishedBooks = useMemo(() => books.filter((b) => b.status === 'finished'), [books]);
+  // Add Book modal (shown only for signed-in users, never in Guest Mode)
+  const [newBookOpen, setNewBookOpen] = useState(false);
+  const [newBookTitle, setNewBookTitle] = useState('');
+  const [newBookAuthor, setNewBookAuthor] = useState('');
+  const [newBookChapter, setNewBookChapter] = useState('1');
+  const [creatingBook, setCreatingBook] = useState(false);
+  const [createBookError, setCreateBookError] = useState<string | null>(null);
+
+  // Show the Guest-only "How It Works" prompt once on first entry
+  useEffect(() => {
+    if (!isGuest) return;
+    try {
+      if (typeof window !== 'undefined' && !window.sessionStorage.getItem('theia_guest_tour_seen')) {
+        window.sessionStorage.setItem('theia_guest_tour_seen', '1');
+        setGuestTourOpen(true);
+      }
+    } catch {
+      setGuestTourOpen(true);
+    }
+  }, [isGuest]);
+
+  const sortByRecency = (list: Book[]) =>
+    [...list].sort((a, b) => {
+      const ta = a.updatedAt ? new Date(a.updatedAt).getTime() : 0;
+      const tb = b.updatedAt ? new Date(b.updatedAt).getTime() : 0;
+      return tb - ta;
+    });
+
+  const readingBooks = useMemo(
+    () => sortByRecency(books.filter((b) => b.status === 'reading')),
+    [books]
+  );
+  const finishedBooks = useMemo(
+    () => sortByRecency(books.filter((b) => b.status === 'finished')),
+    [books]
+  );
   const latestFinished = finishedBooks[0] ?? null;
 
   const visibleBooks = useMemo(() => {
     if (filter === 'reading') return readingBooks;
     if (filter === 'finished') return finishedBooks;
-    return books;
+    return sortByRecency(books);
   }, [books, filter, finishedBooks, readingBooks]);
 
   // Keep a valid book pulled forward on the shelf
@@ -122,27 +168,20 @@ export default function ShelfWebScreen() {
     return notes[0] ?? null;
   }, [getNotesForBook, pulledBook]);
 
-  const fallbackNextReads = useMemo(() => {
-    if (!latestFinished) return [];
-    return getPostCompletionRecommendations(
-      latestFinished,
-      preferredGenres,
-      books.map((b) => b.title),
-      4
-    );
-  }, [books, latestFinished, preferredGenres]);
-
   useEffect(() => {
-    if (!latestFinished) return;
     let cancelled = false;
     setLoadingNextReads(true);
+    setLiveNextReads(null);
     void fetchNextRecommendations({
-      completedBook: latestFinished,
+      completedBook: latestFinished ?? null,
       genres: preferredGenres,
       limit: 4,
     })
       .then((res) => {
         if (!cancelled) setLiveNextReads(res.items);
+      })
+      .catch(() => {
+        if (!cancelled) setLiveNextReads([]);
       })
       .finally(() => {
         if (!cancelled) setLoadingNextReads(false);
@@ -152,11 +191,18 @@ export default function ShelfWebScreen() {
     };
   }, [fetchNextRecommendations, latestFinished, preferredGenres]);
 
-  const nextReads = liveNextReads ?? (loadingNextReads ? [] : fallbackNextReads);
+  const nextReads = loadingNextReads ? [] : (liveNextReads ?? []);
 
   const handleSelectBook = (book: Book) => {
     setSelectedId(book.id);
-    setActiveBookId(book.id);
+    touchBookRecency(book.id);
+    setOpeningBookId(book.id);
+  };
+
+  const handleRequestLogin = async () => {
+    setGuestAuthPrompt(null);
+    await signOut();
+    router.replace('/');
   };
 
   const handleMarkFinished = async (book: Book) => {
@@ -182,6 +228,11 @@ export default function ShelfWebScreen() {
   };
 
   const handleStartRecommendedBook = async (rec: RecommendedBook) => {
+    if (isGuest) {
+      setSelectedRecBook(null);
+      setGuestAuthPrompt('Sign in to add new books to your shelf.');
+      return;
+    }
     if (addingRecId || addedRecIds[rec.id]) return;
     setAddingRecId(rec.id);
     try {
@@ -191,13 +242,44 @@ export default function ShelfWebScreen() {
         speakReply: false,
       });
       setAddedRecIds((prev) => ({ ...prev, [rec.id]: true }));
+      setSelectedRecBook(null);
     } finally {
       setAddingRecId(null);
     }
   };
 
+  const handleCreateBook = async () => {
+    const title = newBookTitle.trim();
+    if (!title || creatingBook || isGuest) return;
+    const ch = Math.max(1, parseInt(newBookChapter, 10) || 1);
+    const authorPart = newBookAuthor.trim() ? ` by ${newBookAuthor.trim()}` : '';
+    setCreatingBook(true);
+    setCreateBookError(null);
+    try {
+      const res = await submitIntakeTurn({
+        text: `Start a new book: "${title}"${authorPart}, starting at chapter ${ch}.`,
+        languageCode: 'en-IN',
+        speakReply: false,
+      });
+      setNewBookTitle('');
+      setNewBookAuthor('');
+      setNewBookChapter('1');
+      setNewBookOpen(false);
+      if (res.activeBook) {
+        setSelectedId(res.activeBook.id);
+        setActiveBookId(res.activeBook.id);
+      }
+      setFilter('reading');
+    } catch (err) {
+      setCreateBookError(
+        err instanceof Error ? err.message : 'Could not add book'
+      );
+    } finally {
+      setCreatingBook(false);
+    }
+  };
+
   const navItems: { label: string; active?: boolean; onPress: () => void }[] = [
-    { label: 'Desk', onPress: () => router.replace('/') },
     { label: 'Shelf', active: true, onPress: () => {} },
     { label: 'Ranks', onPress: () => router.push('/tracker') },
     { label: 'Profile', onPress: () => router.push('/profile') },
@@ -207,6 +289,44 @@ export default function ShelfWebScreen() {
 
   return (
     <View className="flex-1 shelf3d-paper">
+      {/* Guest Mode Banner (Guest sessions only) */}
+      {isGuest && (
+        <View
+          className="border-b px-6 md:px-10 py-2.5"
+          style={{ backgroundColor: '#FBF1D6', borderColor: 'rgba(222, 173, 85, 0.65)' }}
+        >
+          <View className="w-full max-w-[1160px] self-center flex-row items-center justify-between gap-3 flex-wrap">
+            <View className="flex-row items-center gap-2.5 flex-1 min-w-[220px]">
+              <View className="px-2.5 py-0.5 rounded-full" style={{ backgroundColor: '#DEAD55' }}>
+                <Text className="font-mono-bold text-[10px] text-ink uppercase">
+                  Guest Mode
+                </Text>
+              </View>
+              <Text className="font-body text-[13px] text-ink flex-1">
+                Pre-loaded classics with sample thoughts · Try Classic Mic &amp; Post drafts!
+              </Text>
+            </View>
+            <View className="flex-row items-center gap-2">
+              <Pressable
+                onPress={() => setGuestTourOpen(true)}
+                className="flex-row items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface border border-line"
+              >
+                <HelpCircle size={13} color="#172726" />
+                <Text className="font-label text-[11px] text-ink">How It Works</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => void handleRequestLogin()}
+                className="px-3.5 py-1.5 rounded-full bg-primary"
+              >
+                <Text className="font-label text-[11px] text-on-primary">
+                  Sign In / Sign Up
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      )}
+
       {/* Minimal single-row top masthead (no sidebar, no redundant Live Call CTA) */}
       <View className="border-b border-line px-6 md:px-10 py-4">
         <View className="w-full max-w-[1160px] self-center flex-row items-center justify-between gap-4">
@@ -244,6 +364,22 @@ export default function ShelfWebScreen() {
                 </Text>
               </Pressable>
             ))}
+
+            {!isGuest && (
+              <Pressable
+                onPress={() => {
+                  setCreateBookError(null);
+                  setNewBookOpen(true);
+                }}
+                accessibilityLabel="Add a new book"
+                className="flex-row items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-primary active:opacity-85"
+              >
+                <Plus size={13} color="#FFFCF6" strokeWidth={2.5} />
+                <Text className="font-label text-[12px] text-on-primary">
+                  Add Book
+                </Text>
+              </Pressable>
+            )}
           </View>
         </View>
       </View>
@@ -383,14 +519,19 @@ export default function ShelfWebScreen() {
               <Text className="font-headline text-headline-sm text-ink">
                 Empty shelf
               </Text>
-              <Pressable
-                onPress={() => router.replace('/')}
-                className="px-5 py-2.5 rounded-md bg-ink"
-              >
-                <Text className="font-label text-label-sm text-background">
-                  Add a book
-                </Text>
-              </Pressable>
+              {!isGuest && (
+                <Pressable
+                  onPress={() => {
+                    setCreateBookError(null);
+                    setNewBookOpen(true);
+                  }}
+                  className="px-5 py-2.5 rounded-md bg-primary"
+                >
+                  <Text className="font-label text-label-sm text-on-primary">
+                    + Add a book
+                  </Text>
+                </Pressable>
+              )}
             </View>
           ) : (
             <View className="gap-8">
@@ -545,10 +686,17 @@ export default function ShelfWebScreen() {
                           setActiveBookId(pulledBook.id);
                           router.push('/live');
                         }}
-                        className="px-4 py-2.5 rounded-md bg-ink active:opacity-85"
+                        className={`px-4 py-2.5 rounded-md active:opacity-85 flex-row items-center gap-1.5 ${
+                          isGuest ? 'bg-surface-2 border border-line' : 'bg-ink'
+                        }`}
                       >
-                        <Text className="font-label text-label-sm text-background">
-                          Live Call
+                        {isGuest && <Lock size={12} color="#67635C" strokeWidth={2} />}
+                        <Text
+                          className={`font-label text-label-sm ${
+                            isGuest ? 'text-ink-2' : 'text-background'
+                          }`}
+                        >
+                          {isGuest ? 'Live Call (Sign in)' : 'Live Call'}
                         </Text>
                       </Pressable>
 
@@ -588,7 +736,7 @@ export default function ShelfWebScreen() {
                         className="px-4 py-2.5 rounded-md border border-line bg-surface active:bg-surface-2"
                       >
                         <Text className="font-label text-label-sm text-primary">
-                          {pulledBook.status === 'finished' ? 'Draft' : 'Review'}
+                          {pulledBook.status === 'finished' ? 'Post / Draft' : 'Review'}
                         </Text>
                       </Pressable>
                     </View>
@@ -629,12 +777,22 @@ export default function ShelfWebScreen() {
                       )}
 
                       <Pressable
-                        onPress={() => setBookPendingDelete(pulledBook)}
+                        onPress={() => {
+                          if (isGuest) {
+                            setGuestAuthPrompt('Sign in to remove books from your shelf.');
+                          } else {
+                            setBookPendingDelete(pulledBook);
+                          }
+                        }}
                         className="flex-row items-center gap-1.5"
                       >
-                        <Trash2 size={13} color="#67635C" strokeWidth={2} />
+                        {isGuest ? (
+                          <Lock size={13} color="#67635C" strokeWidth={2} />
+                        ) : (
+                          <Trash2 size={13} color="#67635C" strokeWidth={2} />
+                        )}
                         <Text className="font-body text-body-sm text-ink-2 hover:text-danger">
-                          Delete
+                          {isGuest ? 'Delete (Sign in)' : 'Delete'}
                         </Text>
                       </Pressable>
                     </View>
@@ -642,16 +800,46 @@ export default function ShelfWebScreen() {
                 </View>
               )}
 
-              {/* Next Reads (only when user has finished a book) */}
-              {finishedBooks.length > 0 && latestFinished && nextReads.length > 0 && (
+              {/* Next Reads / Recommended Books (Library Shelf Loader while fetching) */}
+              {(loadingNextReads || nextReads.length > 0) && (
                 <View className="max-w-[940px] w-full self-center border-t border-line pt-8 gap-4">
-                  <View className="flex-row items-center gap-2">
-                    <Sparkles size={14} color="#B84E1E" />
-                    <Text className="font-headline text-headline-sm text-ink">
-                      Next Reads
-                    </Text>
+                  <View className="flex-row items-center justify-between gap-2">
+                    <View className="flex-row items-center gap-2">
+                      <Sparkles size={14} color="#B84E1E" />
+                      <Text className="font-headline text-headline-sm text-ink">
+                        {latestFinished
+                          ? `Next Reads · Because you finished ${latestFinished.shortTitle ?? latestFinished.title}`
+                          : 'Recommended for You'}
+                      </Text>
+                    </View>
                   </View>
-                  <View className="flex-row flex-wrap gap-4">
+
+                  {loadingNextReads ? (
+                    <div className="lib-search-box">
+                      <div className="lib-shelf-wrap">
+                        <div className="lib-spines">
+                          <div className="lib-spine" style={{ height: 48, backgroundColor: '#163A3A', '--d': '0s' } as React.CSSProperties} />
+                          <div className="lib-spine" style={{ height: 56, backgroundColor: '#B84E1E', '--d': '0.28s' } as React.CSSProperties} />
+                          <div className="lib-spine" style={{ height: 44, backgroundColor: '#7D4E6E', '--d': '0.56s' } as React.CSSProperties} />
+                          <div className="lib-spine" style={{ height: 54, backgroundColor: '#005552', '--d': '0.84s' } as React.CSSProperties} />
+                          <div className="lib-spine" style={{ height: 46, backgroundColor: '#4A2B24', '--d': '1.12s' } as React.CSSProperties} />
+                          <div className="lib-spine" style={{ height: 52, backgroundColor: '#1E3F4B', '--d': '1.40s' } as React.CSSProperties} />
+                          <div className="lib-beam" />
+                        </div>
+                        <div className="lib-ledge" />
+                      </div>
+                      <div
+                        style={{
+                          fontFamily: 'Fraunces_400Regular_Italic, Georgia, serif',
+                          fontSize: 15,
+                          color: '#67635C',
+                        }}
+                      >
+                        Searching the library shelf for your next reads…
+                      </div>
+                    </div>
+                  ) : (
+                  <View className="flex-row flex-wrap gap-4 shelf3d-folio-enter">
                     {nextReads.map((rec) => {
                       const isAdded = Boolean(addedRecIds[rec.id]);
                       const isAdding = addingRecId === rec.id;
@@ -705,6 +893,7 @@ export default function ShelfWebScreen() {
                       );
                     })}
                   </View>
+                  )}
                 </View>
               )}
             </View>
@@ -739,6 +928,254 @@ export default function ShelfWebScreen() {
         onCancel={() => setBookPendingDelete(null)}
         onConfirm={() => void handleConfirmDeleteBook()}
       />
+
+      {/* Realistic 5-Stage 3D Book-Opening & Page-Turning Modal */}
+      <BookOpenOverlay
+        book={openingBookId ? books.find((b) => b.id === openingBookId) ?? null : null}
+        notes={openingBookId ? getNotesForBook(openingBookId) : []}
+        isGuest={isGuest}
+        onClose={() => setOpeningBookId(null)}
+        onAddThought={async (chapter, text, isReread) => {
+          if (!openingBookId) return;
+          if (isReread) {
+            await addRereadThought(openingBookId, chapter, text);
+          } else {
+            await submitIntakeTurn({
+              text,
+              activeBookId: openingBookId,
+              speakReply: false,
+            });
+          }
+        }}
+        onOpenTalk={(b) => {
+          setActiveBookId(b.id);
+          router.push('/capture');
+        }}
+        onOpenLive={(b) => {
+          setActiveBookId(b.id);
+          router.push('/live');
+        }}
+        onOpenRecap={(b) => {
+          setActiveBookId(b.id);
+          router.push('/recap-sheet');
+        }}
+        onOpenPost={(b) => {
+          setActiveBookId(b.id);
+          router.push(b.status === 'finished' ? `/draft/${b.id}` : `/stage/${b.id}`);
+        }}
+        onRequestLogin={() => void handleRequestLogin()}
+      />
+
+      {/* Guest-only "How It Works" Modal */}
+      <Modal
+        visible={guestTourOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setGuestTourOpen(false)}
+      >
+        <View
+          className="flex-1 items-center justify-center px-5"
+          style={{ backgroundColor: 'rgba(23, 39, 38, 0.54)' }}
+        >
+          <View className="w-full max-w-[540px] bg-surface border border-line rounded-2xl p-6 gap-4">
+            <View className="self-start px-2.5 py-1 rounded-full" style={{ backgroundColor: '#DEAD55' }}>
+              <Text className="font-mono-bold text-[10px] text-ink uppercase">
+                Guest Mode · How It Works
+              </Text>
+            </View>
+            <Text className="font-headline text-[26px] leading-[32px] text-ink">
+              Explore Theia with classic books
+            </Text>
+            <Text className="font-body text-body-sm text-ink-2 leading-[20px]">
+              We stocked your shelf with active and finished classics plus sample thoughts so you can try everything right away:
+            </Text>
+            <View className="gap-2.5">
+              <View className="bg-background border border-line rounded-xl p-3.5 gap-1">
+                <Text className="font-label text-label-md text-ink">
+                  1. Click any classic book on the 3D shelf
+                </Text>
+                <Text className="font-body text-body-sm text-ink-2">
+                  Active books turn straight to your current chapter (anti-spoiler locked); Finished classics turn to the final page with Reread mode.
+                </Text>
+              </View>
+              <View className="bg-background border border-line rounded-xl p-3.5 gap-1">
+                <Text className="font-label text-label-md text-ink">
+                  2. Log thoughts with Classic Mic or try Post / Draft
+                </Text>
+                <Text className="font-body text-body-sm text-ink-2">
+                  Open any Finished classic to generate a grounded review post from the sample thoughts, or tap Talk to log a new thought.
+                </Text>
+              </View>
+              <View className="bg-background border border-line rounded-xl p-3.5 gap-1">
+                <Text className="font-label text-label-md text-ink">
+                  3. Sign in for Live Voice &amp; your own books
+                </Text>
+                <Text className="font-body text-body-sm text-ink-2">
+                  Adding/removing books and Live Voice calls require a free account.
+                </Text>
+              </View>
+            </View>
+            <View className="flex-row justify-end gap-2 pt-2">
+              <Pressable
+                onPress={() => setGuestTourOpen(false)}
+                className="px-5 py-2.5 rounded-xl bg-primary"
+              >
+                <Text className="font-label text-label-md text-on-primary">
+                  Start Exploring →
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Add a New Book Modal (Signed-in users only) */}
+      <Modal
+        visible={newBookOpen && !isGuest}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setNewBookOpen(false)}
+      >
+        <View
+          className="flex-1 items-center justify-center px-5"
+          style={{ backgroundColor: 'rgba(23, 39, 38, 0.54)' }}
+        >
+          <Pressable
+            className="absolute inset-0"
+            onPress={() => setNewBookOpen(false)}
+          />
+          <View className="w-full max-w-[460px] bg-surface border border-line rounded-2xl p-6 gap-4">
+            <View className="flex-row items-center justify-between">
+              <Text className="font-headline text-headline-sm text-ink">
+                Add a New Book
+              </Text>
+              <Pressable
+                onPress={() => setNewBookOpen(false)}
+                accessibilityLabel="Close Add Book modal"
+                className="w-8 h-8 rounded-full bg-background border border-line items-center justify-center"
+              >
+                <X size={16} color="#172726" />
+              </Pressable>
+            </View>
+
+            <View className="gap-1.5">
+              <Text className="font-mono-bold text-[10px] tracking-[0.8px] text-muted uppercase">
+                Book Title
+              </Text>
+              <TextInput
+                value={newBookTitle}
+                onChangeText={setNewBookTitle}
+                placeholder="e.g. Piranesi"
+                placeholderTextColor="#757069"
+                className="font-body text-body-md text-ink bg-background border border-line rounded-xl px-3.5 py-2.5"
+              />
+            </View>
+
+            <View className="flex-row gap-3">
+              <View className="flex-1 gap-1.5">
+                <Text className="font-mono-bold text-[10px] tracking-[0.8px] text-muted uppercase">
+                  Author (Optional)
+                </Text>
+                <TextInput
+                  value={newBookAuthor}
+                  onChangeText={setNewBookAuthor}
+                  placeholder="e.g. Susanna Clarke"
+                  placeholderTextColor="#757069"
+                  className="font-body text-body-md text-ink bg-background border border-line rounded-xl px-3.5 py-2.5"
+                />
+              </View>
+              <View style={{ width: 100 }} className="gap-1.5">
+                <Text className="font-mono-bold text-[10px] tracking-[0.8px] text-muted uppercase">
+                  Chapter
+                </Text>
+                <TextInput
+                  value={newBookChapter}
+                  onChangeText={setNewBookChapter}
+                  keyboardType="number-pad"
+                  placeholder="1"
+                  placeholderTextColor="#757069"
+                  className="font-body text-body-md text-ink bg-background border border-line rounded-xl px-3.5 py-2.5"
+                />
+              </View>
+            </View>
+
+            {createBookError && (
+              <View className="bg-terracotta-soft border border-terracotta/30 rounded-xl px-3.5 py-2.5">
+                <Text className="font-body text-body-sm text-on-terracotta-soft">
+                  {createBookError}
+                </Text>
+              </View>
+            )}
+
+            <View className="flex-row justify-end gap-2 pt-1">
+              <Pressable
+                onPress={() => setNewBookOpen(false)}
+                className="px-4 py-2.5 rounded-xl bg-surface-2 border border-line"
+              >
+                <Text className="font-label text-label-sm text-ink">Cancel</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => void handleCreateBook()}
+                disabled={creatingBook || !newBookTitle.trim()}
+                className={`px-5 py-2.5 rounded-xl flex-row items-center gap-2 ${
+                  newBookTitle.trim() ? 'bg-primary' : 'bg-line'
+                }`}
+              >
+                {creatingBook ? (
+                  <ActivityIndicator size="small" color="#FFFCF6" />
+                ) : (
+                  <Text
+                    className={`font-label text-label-sm ${
+                      newBookTitle.trim() ? 'text-on-primary' : 'text-muted'
+                    }`}
+                  >
+                    Add to Shelf
+                  </Text>
+                )}
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Guest Login Required Prompt (for Add/Delete Book) */}
+      <Modal
+        visible={Boolean(guestAuthPrompt)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setGuestAuthPrompt(null)}
+      >
+        <View
+          className="flex-1 items-center justify-center px-5"
+          style={{ backgroundColor: 'rgba(23, 39, 38, 0.54)' }}
+        >
+          <View className="w-full max-w-[420px] bg-surface border border-line rounded-2xl p-6 gap-4">
+            <View className="flex-row items-center gap-2">
+              <Lock size={16} color="#B84E1E" />
+              <Text className="font-headline text-headline-sm text-ink">
+                Sign in required
+              </Text>
+            </View>
+            <Text className="font-body text-body-md text-ink-2">
+              {guestAuthPrompt}
+            </Text>
+            <View className="flex-row justify-end gap-2 pt-1">
+              <Pressable
+                onPress={() => setGuestAuthPrompt(null)}
+                className="px-4 py-2 rounded-lg bg-surface-2 border border-line"
+              >
+                <Text className="font-label text-label-sm text-ink">Keep Exploring</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => void handleRequestLogin()}
+                className="px-4 py-2 rounded-lg bg-primary"
+              >
+                <Text className="font-label text-label-sm text-on-primary">Sign In / Sign Up</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
