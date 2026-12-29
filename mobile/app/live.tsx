@@ -377,7 +377,7 @@ export default function LiveVoiceScreen() {
             </Text>
             <Text className="font-body text-body-sm text-ink-2 text-center">
               {supported
-                ? `${copy.subtitle}${Platform.OS === 'web' ? ' · Web Audio 16 kHz PCM' : ''}`
+                ? copy.subtitle
                 : 'Live voice requires microphone access in a supported browser or the Android Dev Build APK.'}
             </Text>
           </View>
@@ -424,12 +424,9 @@ export default function LiveVoiceScreen() {
             showsVerticalScrollIndicator={false}
           >
             {transcripts.length === 0 ? (
-              <View className="py-gutter-lg items-center gap-1">
-                <Text className="font-body text-body-sm text-muted text-center">
-                  Live transcripts from both sides will stream here as you talk.
-                </Text>
-                <Text className="font-mono text-[10px] text-muted">
-                  Tip: Use headphones for clean barge-in.
+              <View className="py-gutter-lg items-center px-gutter-md">
+                <Text className="font-headline text-headline-md text-ink-2 text-center">
+                  Use headphones for best experience
                 </Text>
               </View>
             ) : (
