@@ -38,6 +38,7 @@ import { AppShell } from '../components/AppShell';
 import { MonoBadge } from '../components/Badges';
 import { BookCover } from '../components/BookCover';
 import { ConfirmDeleteModal } from '../components/ConfirmDeleteModal';
+import { useLogoAnimation } from '../components/LogoAnimationModal';
 import { MicToSpecsOverlay } from '../components/MicToSpecsMorph';
 import {
   EditorialPress,
@@ -63,6 +64,7 @@ const NOTES_PAGE_SIZE = 3;
 export default function AgentHomeScreen() {
   const router = useRouter();
   const { isDesktopWeb } = useResponsive();
+  const { triggerLogoSplash } = useLogoAnimation();
   const {
     authReady,
     isAuthenticated,
@@ -604,7 +606,11 @@ export default function AgentHomeScreen() {
               </View>
             </View>
           ) : (
-            <View className="flex-row items-center gap-2.5 flex-1 min-w-0">
+            <Pressable
+              onPress={() => triggerLogoSplash(false)}
+              accessibilityLabel="Play Theia logo animation"
+              className="flex-row items-center gap-2.5 flex-1 min-w-0 active:opacity-80"
+            >
               <Image
                 source={require('../assets/logo-mark.png')}
                 style={{ width: 38, height: 38, borderRadius: 19 }}
@@ -616,7 +622,7 @@ export default function AgentHomeScreen() {
               >
                 Theia
               </Text>
-            </View>
+            </Pressable>
           )}
 
           {heroBook ? (

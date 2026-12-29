@@ -14,6 +14,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useResponsive } from '../lib/responsive';
 import { useTheiaStore } from '../lib/store';
 import { getLanguageOption } from '../lib/types';
+import { useLogoAnimation } from './LogoAnimationModal';
 
 export interface AppShellProps {
   activeTab: 'home' | 'shelf' | 'tracker' | 'profile';
@@ -38,6 +39,7 @@ export function AppShell({
   const router = useRouter();
   const { isDesktopWeb } = useResponsive();
   const { profile, userEmail, books } = useTheiaStore();
+  const { triggerLogoSplash } = useLogoAnimation();
 
   const activeLang = getLanguageOption(profile?.preferredLanguage);
   const readingCount = books.filter((b) => b.status === 'reading').length;
@@ -94,7 +96,8 @@ export function AppShell({
           <View className="gap-7">
             {/* Brand Lockup (Concept C) */}
             <Pressable
-              onPress={() => router.replace('/')}
+              onPress={() => triggerLogoSplash(activeTab !== 'home')}
+              accessibilityLabel="Play Theia logo animation and go home"
               className="web-btn flex-row items-center gap-3 px-1"
             >
               <View style={{ position: 'relative', width: 40, height: 40 }}>

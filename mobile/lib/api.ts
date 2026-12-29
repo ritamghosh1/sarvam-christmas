@@ -59,6 +59,15 @@ export function reportClientError(
   });
 }
 
+function isAbortError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const e = err as { name?: string; message?: string };
+  return (
+    e.name === 'AbortError' ||
+    (typeof e.message === 'string' && /abort(ed)?|cancel(l)?ed/i.test(e.message))
+  );
+}
+
 export async function apiFetch<T>(
   path: string,
   options: RequestInit & { token?: string; idempotencyKey?: string } = {}
@@ -86,7 +95,9 @@ export async function apiFetch<T>(
       headers: finalHeaders,
     });
   } catch (err) {
-    reportClientError(`apiFetch:${rest.method ?? 'GET'} ${path}`, err);
+    if (!isAbortError(err)) {
+      reportClientError(`apiFetch:${rest.method ?? 'GET'} ${path}`, err);
+    }
     throw err;
   }
 
@@ -610,6 +621,7 @@ export async function postIntakeTurn(
     speakReply?: boolean;
     history?: { role: 'user' | 'assistant'; text: string }[];
     turnsSinceLastFollowup?: number;
+    signal?: AbortSignal;
   }
 ): Promise<ApiIntakeTurn> {
   const parameters: Record<string, string> = {};
@@ -646,6 +658,7 @@ export async function postIntakeTurn(
       token,
       body: encoded,
       idempotencyKey: params.noteId,
+      signal: params.signal,
     });
   }
 
@@ -664,6 +677,7 @@ export async function postIntakeTurn(
           ...(params.noteId ? { 'Idempotency-Key': params.noteId } : {}),
         },
         parameters,
+        signal: params.signal,
       });
 
       if (uploadRes.status < 200 || uploadRes.status >= 300) {
@@ -677,7 +691,7 @@ export async function postIntakeTurn(
       }
       return JSON.parse(uploadRes.body) as ApiIntakeTurn;
     } catch (err) {
-      if (!reported) {
+      if (!reported && !isAbortError(err)) {
         reportClientError('postIntakeTurn:nativeUpload', err, {
           audioUri: params.audioUri,
         });
@@ -688,7 +702,7 @@ export async function postIntakeTurn(
 
   // Audio upload on web: convert blob URL to a real Blob and match its real MIME extension
   try {
-    const blobRes = await fetch(params.audioUri);
+    const blobRes = await fetch(params.audioUri, { signal: params.signal });
     const blob = await blobRes.blob();
     const mime = (blob.type || params.mimeType || 'audio/webm').split(';')[0].trim().toLowerCase();
     const ext = mime.includes('webm')
@@ -712,9 +726,12 @@ export async function postIntakeTurn(
       token,
       body: form,
       idempotencyKey: params.noteId,
+      signal: params.signal,
     });
   } catch (err) {
-    reportClientError('postIntakeTurn:webUpload', err);
+    if (!isAbortError(err)) {
+      reportClientError('postIntakeTurn:webUpload', err);
+    }
     throw err;
   }
 }

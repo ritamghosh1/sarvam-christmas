@@ -257,6 +257,7 @@ interface TheiaStoreValue {
     speakReply?: boolean;
     history?: { role: 'user' | 'assistant'; text: string }[];
     turnsSinceLastFollowup?: number;
+    signal?: AbortSignal;
   }) => Promise<IntakeTurnResult>;
 }
 
@@ -562,6 +563,7 @@ export function TheiaStoreProvider({ children }: { children: React.ReactNode }) 
       speakReply?: boolean;
       history?: { role: 'user' | 'assistant'; text: string }[];
       turnsSinceLastFollowup?: number;
+      signal?: AbortSignal;
     }) => {
       const authToken = requireToken();
       setError(null);
@@ -571,8 +573,12 @@ export function TheiaStoreProvider({ children }: { children: React.ReactNode }) 
         noteId,
         languageCode: params.languageCode ?? profile?.preferredLanguage ?? 'en-IN',
         speakReply: params.speakReply ?? profile?.autoSpeakReplies ?? true,
+        signal: params.signal,
       });
       const result = mapIntakeTurn(raw);
+      if (params.signal?.aborted) {
+        return result;
+      }
       setLastIntake(result);
 
       if (result.activeBook) {

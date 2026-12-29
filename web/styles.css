@@ -1,3 +1,5 @@
+@import url('https://fonts.googleapis.com/css2?family=Inspiration&display=swap');
+
 /* Web-only editorial micro-animations, pointer FX & luxury motion (Sanzo Wada #156) */
 
 @keyframes theia-fade-up {
@@ -721,5 +723,233 @@ textarea:focus-visible {
   }
   .web-spotlight::after {
     display: none !important;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Web-only 3D Bookshelf (/shelf route — mobile/app/shelf.web.tsx)
+   Light-mode archival paper aesthetic: zero dark mode, zero gradients, zero orbs.
+   --------------------------------------------------------------------------- */
+.shelf3d-paper {
+  background-color: #FAF4EB;
+  background-image: radial-gradient(rgba(23, 39, 38, 0.026) 1px, transparent 0);
+  background-size: 16px 16px;
+}
+
+.shelf3d-headline {
+  font-family: "Inter", "Helvetica Neue", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  letter-spacing: -0.042em;
+  font-weight: 450;
+}
+
+/* Inline miniature active book cover inside the display headline — aligned to text line */
+.shelf3d-inline-book {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 0.72em;
+  height: 0.94em;
+  vertical-align: -0.06em;
+  margin: 0 0.14em;
+  border-radius: 3px;
+  overflow: hidden;
+  position: relative;
+  transform: translateY(-0.04em);
+  box-shadow:
+    0 6px 14px rgba(23, 39, 38, 0.16),
+    0 1px 3px rgba(23, 39, 38, 0.10),
+    inset 2px 0 0 rgba(255, 255, 255, 0.18);
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.28s ease;
+}
+.shelf3d-inline-book:hover {
+  transform: translateY(-0.1em) rotate(-4deg) scale(1.06);
+  box-shadow: 0 10px 20px rgba(23, 39, 38, 0.22);
+}
+
+.shelf3d-viewport {
+  perspective: 1400px;
+  perspective-origin: 50% 44%;
+  width: 100%;
+}
+
+.shelf3d-row {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 10px;
+  padding: 58px 24px 0 24px;
+  transform-style: preserve-3d;
+  min-height: 312px;
+  overflow: visible;
+}
+
+.shelf3d-slot {
+  position: relative;
+  height: 236px;
+  perspective: 1400px;
+  perspective-origin: 50% 44%;
+  transform-style: preserve-3d;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    width 0.48s cubic-bezier(0.22, 1, 0.36, 1),
+    margin 0.48s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.28s ease;
+}
+
+.shelf3d-body {
+  position: relative;
+  width: 156px;
+  height: 236px;
+  transform-style: preserve-3d;
+  transform-origin: center bottom;
+  transition: transform 0.56s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Resting on shelf: spine faces the viewer */
+.shelf3d-slot.shelf3d-resting {
+  width: 44px;
+}
+.shelf3d-slot.shelf3d-resting .shelf3d-body {
+  transform: translateX(-56px) translateZ(0px) rotateY(86deg);
+}
+.shelf3d-slot.shelf3d-resting:hover .shelf3d-body {
+  transform: translateX(-46px) translateZ(46px) translateY(-10px) rotateY(64deg);
+}
+
+/* Pulled out from shelf: front cover pivots forward */
+.shelf3d-slot.shelf3d-pulled {
+  width: 176px;
+  margin: 0 18px;
+  z-index: 25;
+}
+.shelf3d-slot.shelf3d-pulled .shelf3d-body {
+  transform: translateX(10px) translateZ(72px) translateY(-22px) rotateY(-8deg);
+}
+.shelf3d-slot.shelf3d-pulled:hover .shelf3d-body {
+  transform: translateX(10px) translateZ(84px) translateY(-28px) rotateY(-2deg);
+}
+
+.shelf3d-face {
+  position: absolute;
+  top: 0;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.shelf3d-front {
+  left: 0;
+  width: 156px;
+  height: 100%;
+  border-radius: 1px 4px 4px 1px;
+  overflow: hidden;
+  transform: translateZ(20px);
+  box-shadow:
+    inset 3px 0 0 rgba(255, 255, 255, 0.18),
+    inset 8px 0 0 rgba(0, 0, 0, 0.08),
+    12px 22px 34px rgba(23, 39, 38, 0.20);
+}
+.shelf3d-front::after {
+  content: "";
+  position: absolute;
+  left: 10px;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: rgba(255, 255, 255, 0.22);
+  box-shadow: 1px 0 0 rgba(0, 0, 0, 0.22);
+  pointer-events: none;
+}
+
+.shelf3d-spine {
+  left: 0;
+  width: 40px;
+  height: 100%;
+  margin-left: -20px;
+  border-radius: 2px;
+  transform: rotateY(-90deg);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 0;
+  overflow: hidden;
+  box-shadow:
+    inset -2px 0 0 rgba(0, 0, 0, 0.18),
+    inset 2px 0 0 rgba(255, 255, 255, 0.16);
+}
+
+.shelf3d-spine-title {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  font-family: "Fraunces_500Medium", "Iowan Old Style", Georgia, serif;
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-height: 148px;
+}
+
+.shelf3d-pages {
+  right: 0;
+  width: 40px;
+  height: calc(100% - 6px);
+  top: 3px;
+  margin-right: -20px;
+  transform: rotateY(90deg);
+  background: repeating-linear-gradient(
+    to right,
+    #F4EFE5 0px,
+    #F4EFE5 1.5px,
+    #DDD5C6 1.5px,
+    #DDD5C6 3px
+  );
+  border-top: 1px solid rgba(0, 0, 0, 0.12);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.12);
+}
+
+.shelf3d-plank-top {
+  height: 10px;
+  background-color: #E8E0D1;
+  border-top: 1px solid #CFC5B2;
+  margin: 0 8px;
+  transform: perspective(600px) rotateX(55deg);
+  transform-origin: bottom center;
+}
+
+.shelf3d-plank-front {
+  height: 16px;
+  background-color: #D8CEBC;
+  border-top: 1px solid #BFB49F;
+  border-bottom: 1px solid #ABA08B;
+  border-radius: 1px 1px 3px 3px;
+  margin: 0 4px;
+  box-shadow: 0 18px 28px rgba(23, 39, 38, 0.14), 0 4px 6px rgba(23, 39, 38, 0.08);
+}
+
+.shelf3d-folio-enter {
+  animation: theia-fade-up 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@media (max-width: 720px) {
+  .shelf3d-row {
+    justify-content: flex-start;
+    padding-top: 68px;
+    padding-left: 16px;
+    padding-right: 16px;
+    overflow-x: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shelf3d-slot,
+  .shelf3d-body,
+  .shelf3d-inline-book,
+  .shelf3d-folio-enter {
+    transition: none !important;
+    animation: none !important;
   }
 }

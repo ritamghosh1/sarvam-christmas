@@ -10,18 +10,21 @@ import {
   Check,
   ChevronDown,
   Edit3,
-  Globe,
   Mic,
   Send,
   Sparkles,
   Square,
   Volume2,
+  X,
 } from 'lucide-react-native';
 import React, { ComponentRef, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Keyboard,
   KeyboardAvoidingView,
+  Linking,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
   Platform,
   Pressable,
   ScrollView,
@@ -30,20 +33,38 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import Svg, { Path } from 'react-native-svg';
 import { BackButton } from '../components/BackButton';
 import { MonoBadge } from '../components/Badges';
-import { LanguagePickerModal } from '../components/LanguagePicker';
 import { Waveform } from '../components/Waveform';
 import { deleteTempRecording, saveReplyAudioBase64 } from '../lib/audio';
+import { BookQuote, getNextBookQuote, RECITE_REPO_URL } from '../lib/quotes';
 import { useTheiaStore } from '../lib/store';
-import {
-  defaultVoiceForLanguage,
-  getLanguageOption,
-  IntakeTurnResult,
-} from '../lib/types';
+import { IntakeTurnResult } from '../lib/types';
 
 const MAX_RECORDING_SEC = 150;
 const WARN_RECORDING_SEC = 135;
+const QUOTE_ROTATE_MS = 8000;
+
+function GitHubLogo({ size = 14, color = '#172726' }: { size?: number; color?: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path
+        fill={color}
+        d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"
+      />
+    </Svg>
+  );
+}
+
+function isAbortError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const e = err as { name?: string; message?: string };
+  return (
+    e.name === 'AbortError' ||
+    (typeof e.message === 'string' && /abort(ed)?|cancel(l)?ed/i.test(e.message))
+  );
+}
 
 interface ConversationTurn {
   id: string;
@@ -66,13 +87,15 @@ export default function CaptureScreen() {
   const keyboardVisibleRef = useRef(false);
   const pendingScrollRef = useRef<(() => void) | null>(null);
   const scrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const shouldStickToBottomRef = useRef(true);
+  const activeAbortRef = useRef<AbortController | null>(null);
+  const requestSeqRef = useRef(0);
   const {
     profile,
     activeBook,
     submitIntakeTurn,
     updateNoteText,
     answerNoteFollowup,
-    updateProfile,
   } = useTheiaStore();
 
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
@@ -84,16 +107,7 @@ export default function CaptureScreen() {
   const [textInput, setTextInput] = useState('');
   const [turns, setTurns] = useState<ConversationTurn[]>([]);
   const [localError, setLocalError] = useState<string | null>(null);
-  const [sessionLang, setSessionLang] = useState<string>(
-    profile?.preferredLanguage ?? 'en-IN'
-  );
-  const [langPickerOpen, setLangPickerOpen] = useState(false);
-
-  useEffect(() => {
-    if (profile?.preferredLanguage) {
-      setSessionLang(profile.preferredLanguage);
-    }
-  }, [profile?.preferredLanguage]);
+  const [activeQuote, setActiveQuote] = useState<BookQuote | null>(null);
 
   // Inline note edit & follow-up state per turn
   const [editingTurnId, setEditingTurnId] = useState<string | null>(null);
@@ -173,9 +187,52 @@ export default function CaptureScreen() {
     }, 300);
   };
 
-  const scrollToBottom = () => {
-    setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 150);
+  const scrollToBottom = (force = false) => {
+    if (force) shouldStickToBottomRef.current = true;
+    setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 80);
   };
+
+  const handleScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const { layoutMeasurement, contentOffset, contentSize } = e.nativeEvent;
+    const distanceFromBottom =
+      contentSize.height - (layoutMeasurement.height + contentOffset.y);
+    shouldStickToBottomRef.current = distanceFromBottom < 96;
+  };
+
+  // Auto-scroll as agent texts, thinking card, or book quotes appear/update
+  useEffect(() => {
+    if (turns.length > 0 || isSubmitting || activeQuote) {
+      scrollToBottom(true);
+    }
+  }, [turns.length, isSubmitting, activeQuote]);
+
+  // Fetch and rotate popular book quotes from recite-v2 while waiting for a reply
+  useEffect(() => {
+    if (!isSubmitting) {
+      setActiveQuote(null);
+      return;
+    }
+    const controller = new AbortController();
+    let active = true;
+
+    const loadQuote = async () => {
+      const q = await getNextBookQuote(controller.signal);
+      if (active && q) {
+        setActiveQuote(q);
+      }
+    };
+
+    void loadQuote();
+    const interval = setInterval(() => {
+      void loadQuote();
+    }, QUOTE_ROTATE_MS);
+
+    return () => {
+      active = false;
+      clearInterval(interval);
+      controller.abort();
+    };
+  }, [isSubmitting]);
 
   const scrollBottomOnFocus = () => {
     scheduleAfterKeyboard(() => {
@@ -244,7 +301,7 @@ export default function CaptureScreen() {
       replyAudioUri,
     };
     setTurns((prev) => [...prev, turn]);
-    scrollToBottom();
+    scrollToBottom(true);
 
     if (replyAudioUri && (profile?.autoSpeakReplies ?? true)) {
       await playReplyUri(replyAudioUri);
@@ -280,6 +337,8 @@ export default function CaptureScreen() {
       void startRecording();
     }
     return () => {
+      activeAbortRef.current?.abort();
+      activeAbortRef.current = null;
       if (recorder.isRecording) {
         void recorder.stop().catch(() => {});
       }
@@ -303,11 +362,35 @@ export default function CaptureScreen() {
     return { history, turnsSinceLastFollowup };
   };
 
+  const cancelRecording = async () => {
+    setIsRecording(false);
+    setElapsedSec(0);
+    setLocalError(null);
+    try {
+      await recorder.stop();
+      deleteTempRecording(recorder.uri);
+    } catch {
+      // Recorder may already be stopped
+    }
+  };
+
+  const cancelActiveRequest = () => {
+    requestSeqRef.current += 1;
+    activeAbortRef.current?.abort();
+    activeAbortRef.current = null;
+    setIsSubmitting(false);
+    setActiveQuote(null);
+  };
+
   const stopAndSubmitAudio = async () => {
     if (!isRecording) return;
     setIsRecording(false);
     setIsSubmitting(true);
     setLocalError(null);
+    scrollToBottom(true);
+    const seq = ++requestSeqRef.current;
+    const controller = new AbortController();
+    activeAbortRef.current = controller;
     let uri: string | null = null;
     try {
       await recorder.stop();
@@ -316,22 +399,28 @@ export default function CaptureScreen() {
         throw new Error('No audio file recorded.');
       }
       const { history, turnsSinceLastFollowup } = buildTurnContext();
-      // Send explicit session language code so saaras:v4 locks accurately (e.g. bn-IN)
       const res = await submitIntakeTurn({
         audioUri: uri,
         fileName: Platform.OS === 'web' ? 'recording.webm' : 'recording.m4a',
         mimeType: Platform.OS === 'web' ? 'audio/webm' : 'audio/m4a',
         activeBookId: activeBook?.id,
-        languageCode: sessionLang,
         history,
         turnsSinceLastFollowup,
+        signal: controller.signal,
       });
+      if (seq !== requestSeqRef.current || controller.signal.aborted) return;
       await appendTurn('voice', null, res);
     } catch (err) {
+      if (seq !== requestSeqRef.current || controller.signal.aborted || isAbortError(err)) {
+        return;
+      }
       setLocalError(err instanceof Error ? err.message : 'Upload failed');
     } finally {
       deleteTempRecording(uri);
-      setIsSubmitting(false);
+      if (seq === requestSeqRef.current) {
+        activeAbortRef.current = null;
+        setIsSubmitting(false);
+      }
     }
   };
 
@@ -341,21 +430,32 @@ export default function CaptureScreen() {
     setIsSubmitting(true);
     setLocalError(null);
     setTextInput('');
+    scrollToBottom(true);
+    const seq = ++requestSeqRef.current;
+    const controller = new AbortController();
+    activeAbortRef.current = controller;
     try {
       const { history, turnsSinceLastFollowup } = buildTurnContext();
       const res = await submitIntakeTurn({
         text: trimmed,
         activeBookId: activeBook?.id,
-        languageCode: sessionLang,
         speakReply: false,
         history,
         turnsSinceLastFollowup,
+        signal: controller.signal,
       });
+      if (seq !== requestSeqRef.current || controller.signal.aborted) return;
       await appendTurn('text', trimmed, res);
     } catch (err) {
+      if (seq !== requestSeqRef.current || controller.signal.aborted || isAbortError(err)) {
+        return;
+      }
       setLocalError(err instanceof Error ? err.message : 'Request failed');
     } finally {
-      setIsSubmitting(false);
+      if (seq === requestSeqRef.current) {
+        activeAbortRef.current = null;
+        setIsSubmitting(false);
+      }
     }
   };
 
@@ -401,7 +501,6 @@ export default function CaptureScreen() {
   const mins = Math.floor(elapsedSec / 60);
   const secs = String(elapsedSec % 60).padStart(2, '0');
   const nearLimit = elapsedSec >= WARN_RECORDING_SEC;
-  const activeLangOpt = getLanguageOption(sessionLang);
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top', 'bottom']}>
@@ -438,22 +537,8 @@ export default function CaptureScreen() {
             </Pressable>
           </View>
 
-          {/* Compact Language Lock Strip */}
-          <View className="flex-row items-center justify-between flex-wrap gap-1.5">
-            <Pressable
-              onPress={() => setLangPickerOpen(true)}
-              className="flex-row items-center gap-1.5 px-gutter-md py-1 rounded-full bg-primary-soft border border-primary/20 active:opacity-80 min-w-0 shrink"
-            >
-              <Globe size={12} color="#005552" />
-              <Text
-                className="font-mono-bold text-[10px] text-on-primary-soft"
-                style={{ flexShrink: 1 }}
-                numberOfLines={1}
-              >
-                {activeLangOpt.native} · {activeLangOpt.short}
-              </Text>
-              <ChevronDown size={11} color="#004340" />
-            </Pressable>
+          {/* Max Voice Note Hint */}
+          <View className="flex-row items-center justify-end">
             <Text className="font-mono text-[10px] text-muted shrink-0">
               Max 2:30 voice note
             </Text>
@@ -467,6 +552,13 @@ export default function CaptureScreen() {
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
             automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
+            onScroll={handleScroll}
+            scrollEventThrottle={16}
+            onContentSizeChange={() => {
+              if (shouldStickToBottomRef.current) {
+                scrollRef.current?.scrollToEnd({ animated: true });
+              }
+            }}
           >
             {turns.length === 0 && !isSubmitting && (
               <View className="bg-surface border border-line rounded-lg p-gutter-lg gap-gutter-sm">
@@ -681,11 +773,65 @@ export default function CaptureScreen() {
             })}
 
             {isSubmitting && (
-              <View className="self-start bg-surface border border-line rounded-lg px-gutter-md py-gutter-sm flex-row items-center gap-gutter-sm">
-                <ActivityIndicator color="#B84E1E" size="small" />
-                <Text className="font-body text-body-sm text-ink-2">
-                  Thinking…
-                </Text>
+              <View className="w-full bg-surface border border-line rounded-lg px-gutter-lg py-gutter-xl gap-gutter-md">
+                <View className="flex-row items-center justify-between gap-gutter-sm">
+                  <View className="flex-row items-center gap-gutter-sm min-w-0">
+                    <ActivityIndicator color="#B84E1E" size="small" />
+                    <Text className="font-body-medium text-body-sm text-ink-2">
+                      Thinking…
+                    </Text>
+                  </View>
+                  <Pressable
+                    onPress={cancelActiveRequest}
+                    accessibilityLabel="Cancel reply"
+                    className="flex-row items-center gap-1 px-2.5 py-1 rounded-full bg-surface-2 border border-line active:opacity-80 shrink-0"
+                  >
+                    <X size={12} color="#67635C" strokeWidth={2.2} />
+                    <Text className="font-label text-[11px] text-ink-2">
+                      Cancel
+                    </Text>
+                  </Pressable>
+                </View>
+
+                {activeQuote ? (
+                  <View className="items-center justify-center gap-gutter-sm py-gutter-md px-gutter-sm border-t border-line">
+                    <Text
+                      className="text-ink text-center"
+                      style={{
+                        fontFamily:
+                          Platform.OS === 'web'
+                            ? 'Inspiration, cursive'
+                            : 'Fraunces_400Regular_Italic',
+                        fontSize: Platform.OS === 'web' ? 38 : 22,
+                        lineHeight: Platform.OS === 'web' ? 46 : 30,
+                        fontStyle: 'normal',
+                        fontWeight: '400',
+                        textAlign: 'center',
+                      }}
+                    >
+                      “{activeQuote.quote}”
+                    </Text>
+                    {activeQuote.book || activeQuote.author ? (
+                      <Text className="font-mono text-[11px] text-muted text-center pt-1">
+                        — {[activeQuote.book, activeQuote.author].filter(Boolean).join(' · ')}
+                      </Text>
+                    ) : null}
+                    <View className="flex-row items-center justify-center gap-1.5 pt-2">
+                      <Text className="font-body text-[11px] text-muted">
+                        Made possible thanks to
+                      </Text>
+                      <Pressable
+                        onPress={() => void Linking.openURL(RECITE_REPO_URL)}
+                        accessibilityRole="link"
+                        accessibilityLabel="recite-v2 on GitHub"
+                        hitSlop={6}
+                        className="active:opacity-70"
+                      >
+                        <GitHubLogo size={14} color="#172726" />
+                      </Pressable>
+                    </View>
+                  </View>
+                ) : null}
               </View>
             )}
 
@@ -720,15 +866,27 @@ export default function CaptureScreen() {
                       {mins}:{secs} / 2:30
                     </Text>
                   </View>
-                  <Pressable
-                    onPress={() => void stopAndSubmitAudio()}
-                    className="flex-row items-center gap-1.5 px-gutter-md py-2 rounded-full bg-terracotta shrink-0"
-                  >
-                    <Square size={11} color="#FFFFFF" fill="#FFFFFF" />
-                    <Text className="font-label text-label-md text-on-terracotta">
-                      Send
-                    </Text>
-                  </Pressable>
+                  <View className="flex-row items-center gap-1.5 shrink-0">
+                    <Pressable
+                      onPress={() => void cancelRecording()}
+                      accessibilityLabel="Cancel recording"
+                      className="flex-row items-center gap-1 px-gutter-md py-2 rounded-full bg-surface-2 border border-line active:opacity-80 shrink-0"
+                    >
+                      <X size={13} color="#67635C" strokeWidth={2.2} />
+                      <Text className="font-label text-label-md text-ink-2">
+                        Cancel
+                      </Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => void stopAndSubmitAudio()}
+                      className="flex-row items-center gap-1.5 px-gutter-md py-2 rounded-full bg-terracotta shrink-0"
+                    >
+                      <Square size={11} color="#FFFFFF" fill="#FFFFFF" />
+                      <Text className="font-label text-label-md text-on-terracotta">
+                        Send
+                      </Text>
+                    </Pressable>
+                  </View>
                 </View>
                 <View className="h-1 w-full rounded-full bg-surface-2 overflow-hidden">
                   <View
@@ -754,13 +912,23 @@ export default function CaptureScreen() {
                     className="flex-1 min-w-0 font-body text-body-md text-ink p-0"
                   />
                   {textInput.trim() ? (
-                    <Pressable
-                      onPress={() => void submitText()}
-                      disabled={isSubmitting}
-                      className="w-8 h-8 rounded-full bg-primary items-center justify-center shrink-0"
-                    >
-                      <Send size={14} color="#FFFDF9" />
-                    </Pressable>
+                    <View className="flex-row items-center gap-1.5 shrink-0">
+                      <Pressable
+                        onPress={() => setTextInput('')}
+                        accessibilityLabel="Cancel message"
+                        className="w-8 h-8 rounded-full bg-surface-2 border border-line items-center justify-center active:opacity-80 shrink-0"
+                      >
+                        <X size={14} color="#67635C" strokeWidth={2.2} />
+                      </Pressable>
+                      <Pressable
+                        onPress={() => void submitText()}
+                        disabled={isSubmitting}
+                        accessibilityLabel="Send message"
+                        className="w-8 h-8 rounded-full bg-primary items-center justify-center shrink-0"
+                      >
+                        <Send size={14} color="#FFFDF9" />
+                      </Pressable>
+                    </View>
                   ) : null}
                 </View>
 
@@ -777,21 +945,6 @@ export default function CaptureScreen() {
           </View>
         </View>
       </KeyboardAvoidingView>
-
-      <LanguagePickerModal
-        visible={langPickerOpen}
-        selectedCode={sessionLang}
-        onSelect={(opt) => {
-          setSessionLang(opt.code);
-          void updateProfile({
-            preferred_language: opt.code,
-            preferred_voice: defaultVoiceForLanguage(opt.code),
-          }).catch(() => {});
-        }}
-        onClose={() => setLangPickerOpen(false)}
-        title="Voice & Reply Language"
-        subtitle="Locking your language (e.g. Bengali) prevents wrong-script transcription while keeping English code-mixing."
-      />
     </SafeAreaView>
   );
 }

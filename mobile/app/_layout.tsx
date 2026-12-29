@@ -25,6 +25,7 @@ import { Platform } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { mountPointerEffects } from '../../web/pointerEngine';
+import { LogoAnimationProvider } from '../components/LogoAnimationModal';
 import { TheiaStoreProvider } from '../lib/store';
 
 void SplashScreen.preventAutoHideAsync();
@@ -102,8 +103,10 @@ export default function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
         <TheiaStoreProvider>
-          <StatusBar style="dark" />
-          {stack}
+          <LogoAnimationProvider>
+            <StatusBar style="dark" />
+            {stack}
+          </LogoAnimationProvider>
         </TheiaStoreProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
