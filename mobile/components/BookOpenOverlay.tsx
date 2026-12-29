@@ -429,14 +429,14 @@ export function BookOpenOverlay({
                   </View>
                 ) : (
                   <Text className="font-headline-italic text-[13px] text-ink-2 text-center">
-                    Opening your margin thoughts…
+                    Opening…
                   </Text>
                 )}
               </View>
 
               <View className="flex-row justify-between">
                 <Text className="font-mono text-[8.5px] text-muted">
-                  {isDone ? 'REREAD READY' : 'ANTI-SPOILER LOCK'}
+                  {isDone ? 'FINAL' : `CH. ${book.currentChapter}`}
                 </Text>
                 <Text className="font-mono text-[8.5px] text-muted">
                   {notes.length} NOTES
@@ -553,21 +553,6 @@ export function BookOpenOverlay({
               showsVerticalScrollIndicator={false}
               keyboardShouldPersistTaps="handled"
             >
-              {/* Thoughts Intro */}
-              <View
-                className="bg-background rounded-r-xl p-3.5 gap-1"
-                style={{ borderLeftWidth: 3, borderLeftColor: '#DEAD55' }}
-              >
-                <Text className="font-mono-bold text-[9px] tracking-[0.8px] text-muted uppercase">
-                  {isDone ? 'Final Page · Reading Archive' : `Chapter ${book.currentChapter} · Thoughts Intro`}
-                </Text>
-                <Text className="font-headline text-[16px] leading-[22px] text-ink">
-                  {isDone
-                    ? `You finished ${book.title}. All ${notes.length} thoughts stay preserved—draft a post or start a reread anytime.`
-                    : `Stopped cleanly at Chapter ${book.currentChapter}. Everything ahead stays spoiler-locked.`}
-                </Text>
-              </View>
-
               {/* Action Buttons */}
               <View className="flex-row flex-wrap gap-2">
                 <Pressable
@@ -721,7 +706,7 @@ export function BookOpenOverlay({
               {/* Preserved Notes */}
               <View className="gap-2">
                 <Text className="font-mono-bold text-[9.5px] text-muted uppercase">
-                  Margin Thoughts ({notes.length})
+                  Thoughts ({notes.length})
                 </Text>
                 {notes.map((n) => (
                   <View

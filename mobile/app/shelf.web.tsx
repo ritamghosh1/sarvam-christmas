@@ -1,15 +1,19 @@
 import { useRouter } from 'expo-router';
 import {
+  AudioWaveform,
   Check,
   CheckCircle2,
-  HelpCircle,
+  Headphones,
   Lock,
+  Mic,
+  Play,
   Plus,
+  RotateCcw,
   Sparkles,
   Trash2,
   X,
 } from 'lucide-react-native';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -28,13 +32,28 @@ import { PostCompletionRecModal } from '../components/PostCompletionRecModal';
 import { RecommendedBookDetailModal } from '../components/RecommendedBookDetailModal';
 import {
   RecommendedBook,
-  getPostCompletionRecommendations,
   recommendedToBookStub,
 } from '../lib/recommendations';
 import { useTheiaStore } from '../lib/store';
 import { Book } from '../lib/types';
 
-type ShelfFilter = 'all' | 'reading' | 'finished' | 'memory';
+type RoomView = 'shelf' | 'wall' | 'memory';
+
+const SPINE_HEIGHTS = [122, 114, 132, 118, 136, 116, 128, 120];
+const EQ_BARS = [14, 22, 12, 26, 18, 24, 13, 21, 16, 25, 11, 19, 15, 22, 13];
+
+function getSpineHeight(book: Book, index: number): number {
+  let hash = 0;
+  for (let i = 0; i < book.id.length; i++) {
+    hash = (hash * 31 + book.id.charCodeAt(i)) | 0;
+  }
+  return SPINE_HEIGHTS[Math.abs(hash + index) % SPINE_HEIGHTS.length];
+}
+
+function getSpineWidth(book: Book): number {
+  const score = Math.min(14, (book.thoughtCount ?? 0) * 1.1 + (book.currentChapter ?? 1) * 0.45);
+  return Math.round(24 + (score / 14) * 10);
+}
 
 function formatLastRead(iso?: string | null): string {
   if (!iso) return 'Not yet';
@@ -51,14 +70,12 @@ function formatLastRead(iso?: string | null): string {
   return `${Math.max(2, Math.floor(days / 30))} months ago`;
 }
 
-function bookHeight(book: Book, index: number): number {
-  const heights = [238, 218, 248, 226, 254, 232, 242];
-  return heights[index % heights.length];
-}
-
 /**
- * Web-only 3D Bookshelf (`/shelf`).
- * Light-mode archival paper aesthetic — native mobile uses `shelf.tsx`.
+ * Web-only Theia Study Room — Photorealistic Reading Room & Pull-Out Bookshelf.
+ * - `Shelf` (default): ONLY active (`reading`) books flush on the oak shelf + Last Read cover & Audio Recap Player.
+ * - `Wall`: ONLY finished (`finished`) books in a clean gallery grid (click opens 3D Final Page / Draft view).
+ * - `Memory`: removable cross-book taste trait pills.
+ * Double-tap opening: 1st tap on spine projects cover on wall; 2nd tap (or tap cover) opens 5-stage page-turn overlay.
  */
 export default function ShelfWebScreen() {
   const router = useRouter();
@@ -81,22 +98,23 @@ export default function ShelfWebScreen() {
     preferredGenres,
   } = useTheiaStore();
 
-  const [filter, setFilter] = useState<ShelfFilter>('reading');
+  const [roomView, setRoomView] = useState<RoomView>('shelf');
   const [selectedId, setSelectedId] = useState<string | null>(activeBook?.id ?? null);
   const [openingBookId, setOpeningBookId] = useState<string | null>(null);
-  const [guestTourOpen, setGuestTourOpen] = useState(false);
-  const [guestAuthPrompt, setGuestAuthPrompt] = useState<string | null>(null);
+
   const [finishingId, setFinishingId] = useState<string | null>(null);
   const [bookPendingDelete, setBookPendingDelete] = useState<Book | null>(null);
   const [deletingBook, setDeletingBook] = useState(false);
   const [completedModalBook, setCompletedModalBook] = useState<Book | null>(null);
+  const [guestAuthPrompt, setGuestAuthPrompt] = useState<string | null>(null);
+
   const [addingRecId, setAddingRecId] = useState<string | null>(null);
   const [addedRecIds, setAddedRecIds] = useState<Record<string, boolean>>({});
-  const [liveNextReads, setLiveNextReads] = useState<RecommendedBook[] | null>(null);
-  const [loadingNextReads, setLoadingNextReads] = useState(true);
+  const [liveNextReads, setLiveNextReads] = useState<RecommendedBook[]>([]);
+  const [loadingNextReads, setLoadingNextReads] = useState(false);
   const [selectedRecBook, setSelectedRecBook] = useState<RecommendedBook | null>(null);
 
-  // Add Book modal (shown only for signed-in users, never in Guest Mode)
+  // Add Book modal (signed-in users only)
   const [newBookOpen, setNewBookOpen] = useState(false);
   const [newBookTitle, setNewBookTitle] = useState('');
   const [newBookAuthor, setNewBookAuthor] = useState('');
@@ -104,81 +122,64 @@ export default function ShelfWebScreen() {
   const [creatingBook, setCreatingBook] = useState(false);
   const [createBookError, setCreateBookError] = useState<string | null>(null);
 
-  // Show the Guest-only "How It Works" prompt once on first entry
-  useEffect(() => {
-    if (!isGuest) return;
-    try {
-      if (typeof window !== 'undefined' && !window.sessionStorage.getItem('theia_guest_tour_seen')) {
-        window.sessionStorage.setItem('theia_guest_tour_seen', '1');
-        setGuestTourOpen(true);
-      }
-    } catch {
-      setGuestTourOpen(true);
-    }
-  }, [isGuest]);
-
-  const sortByRecency = (list: Book[]) =>
-    [...list].sort((a, b) => {
-      const ta = a.updatedAt ? new Date(a.updatedAt).getTime() : 0;
-      const tb = b.updatedAt ? new Date(b.updatedAt).getTime() : 0;
-      return tb - ta;
-    });
+  const sortByRecency = useCallback(
+    (list: Book[]) =>
+      [...list].sort((a, b) => {
+        const ta = a.updatedAt ? new Date(a.updatedAt).getTime() : 0;
+        const tb = b.updatedAt ? new Date(b.updatedAt).getTime() : 0;
+        return tb - ta;
+      }),
+    []
+  );
 
   const readingBooks = useMemo(
     () => sortByRecency(books.filter((b) => b.status === 'reading')),
-    [books]
+    [books, sortByRecency]
   );
   const finishedBooks = useMemo(
     () => sortByRecency(books.filter((b) => b.status === 'finished')),
-    [books]
+    [books, sortByRecency]
   );
   const latestFinished = finishedBooks[0] ?? null;
 
-  const visibleBooks = useMemo(() => {
-    if (filter === 'reading') return readingBooks;
-    if (filter === 'finished') return finishedBooks;
-    return sortByRecency(books);
-  }, [books, filter, finishedBooks, readingBooks]);
-
-  // Keep a valid book pulled forward on the shelf
+  // Strict separation: Shelf holds ONLY active (reading) books; Wall holds ONLY finished books.
   useEffect(() => {
-    if (visibleBooks.length === 0) {
+    if (readingBooks.length === 0) {
       setSelectedId(null);
       return;
     }
-    if (selectedId && visibleBooks.some((b) => b.id === selectedId)) return;
-    if (activeBook && visibleBooks.some((b) => b.id === activeBook.id)) {
-      setSelectedId(activeBook.id);
-      return;
-    }
-    setSelectedId(visibleBooks[0].id);
-  }, [activeBook, selectedId, visibleBooks]);
+    if (selectedId && readingBooks.some((b) => b.id === selectedId)) return;
+    const preferred =
+      (activeBook && readingBooks.find((b) => b.id === activeBook.id)) ??
+      readingBooks[0];
+    if (preferred) setSelectedId(preferred.id);
+  }, [activeBook, selectedId, readingBooks]);
 
-  const pulledBook = useMemo(
-    () => visibleBooks.find((b) => b.id === selectedId) ?? visibleBooks[0] ?? null,
-    [selectedId, visibleBooks]
+  const activeShelfBook = useMemo(
+    () => readingBooks.find((b) => b.id === selectedId) ?? readingBooks[0] ?? null,
+    [selectedId, readingBooks]
   );
 
-  // Rule 3: Anti-spoiler filter — only display notes <= current_chapter
+  // Rule 3: Anti-spoiler filter — only display notes <= currentChapter
   const latestNote = useMemo(() => {
-    if (!pulledBook) return null;
-    const notes = getNotesForBook(pulledBook.id).filter(
-      (n) => n.chapter <= pulledBook.currentChapter
+    if (!activeShelfBook) return null;
+    const notes = getNotesForBook(activeShelfBook.id).filter(
+      (n) => n.chapter <= activeShelfBook.currentChapter
     );
     return notes[0] ?? null;
-  }, [getNotesForBook, pulledBook]);
+  }, [activeShelfBook, getNotesForBook]);
 
+  // Fetch Next Reads cleanly so the recommendations strip always has curated picks
   useEffect(() => {
     let cancelled = false;
     setLoadingNextReads(true);
-    setLiveNextReads(null);
     void fetchNextRecommendations({
       completedBook: latestFinished ?? null,
       genres: preferredGenres,
-      limit: 4,
+      limit: 3,
     })
       .then((res) => {
-        if (!cancelled) setLiveNextReads(res.items);
+        if (!cancelled) setLiveNextReads(res.items.slice(0, 3));
       })
       .catch(() => {
         if (!cancelled) setLiveNextReads([]);
@@ -191,40 +192,62 @@ export default function ShelfWebScreen() {
     };
   }, [fetchNextRecommendations, latestFinished, preferredGenres]);
 
-  const nextReads = loadingNextReads ? [] : (liveNextReads ?? []);
+  /** 1st tap: select & display cover + recap player on wall. 2nd tap: open 5-stage page-turning animation. */
+  const handleSpinePress = useCallback(
+    (book: Book) => {
+      if (selectedId === book.id && roomView === 'shelf') {
+        setActiveBookId(book.id);
+        touchBookRecency(book.id);
+        setOpeningBookId(book.id);
+      } else {
+        setSelectedId(book.id);
+        setRoomView('shelf');
+        setActiveBookId(book.id);
+        touchBookRecency(book.id);
+      }
+    },
+    [roomView, selectedId, setActiveBookId, touchBookRecency]
+  );
 
-  const handleSelectBook = (book: Book) => {
-    setSelectedId(book.id);
-    touchBookRecency(book.id);
-    setOpeningBookId(book.id);
-  };
+  const openBookPages = useCallback(
+    (book: Book) => {
+      setActiveBookId(book.id);
+      touchBookRecency(book.id);
+      setOpeningBookId(book.id);
+    },
+    [setActiveBookId, touchBookRecency]
+  );
 
-  const handleRequestLogin = async () => {
-    setGuestAuthPrompt(null);
-    await signOut();
-    router.replace('/');
-  };
-
-  const handleMarkFinished = async (book: Book) => {
-    if (finishingId) return;
-    setFinishingId(book.id);
-    try {
-      await updateBook(book.id, { status: 'finished' });
-      setCompletedModalBook({ ...book, status: 'finished' });
-    } finally {
-      setFinishingId(null);
-    }
-  };
+  const handleMarkFinished = useCallback(
+    async (book: Book) => {
+      if (finishingId) return;
+      setFinishingId(book.id);
+      try {
+        await updateBook(book.id, { status: 'finished' });
+        setCompletedModalBook({ ...book, status: 'finished' });
+      } finally {
+        setFinishingId(null);
+      }
+    },
+    [finishingId, updateBook]
+  );
 
   const handleConfirmDeleteBook = async () => {
     if (!bookPendingDelete || deletingBook) return;
     setDeletingBook(true);
     try {
       await deleteBook(bookPendingDelete.id);
+      if (selectedId === bookPendingDelete.id) setSelectedId(null);
       setBookPendingDelete(null);
     } finally {
       setDeletingBook(false);
     }
+  };
+
+  const handleRequestLogin = async () => {
+    setGuestAuthPrompt(null);
+    await signOut();
+    router.replace('/');
   };
 
   const handleStartRecommendedBook = async (rec: RecommendedBook) => {
@@ -248,6 +271,15 @@ export default function ShelfWebScreen() {
     }
   };
 
+  const handleOpenAddBook = () => {
+    if (isGuest) {
+      setGuestAuthPrompt('Sign in to add new books to your shelf.');
+      return;
+    }
+    setCreateBookError(null);
+    setNewBookOpen(true);
+  };
+
   const handleCreateBook = async () => {
     const title = newBookTitle.trim();
     if (!title || creatingBook || isGuest) return;
@@ -256,7 +288,7 @@ export default function ShelfWebScreen() {
     setCreatingBook(true);
     setCreateBookError(null);
     try {
-      const res = await submitIntakeTurn({
+      await submitIntakeTurn({
         text: `Start a new book: "${title}"${authorPart}, starting at chapter ${ch}.`,
         languageCode: 'en-IN',
         speakReply: false,
@@ -265,601 +297,721 @@ export default function ShelfWebScreen() {
       setNewBookAuthor('');
       setNewBookChapter('1');
       setNewBookOpen(false);
-      if (res.activeBook) {
-        setSelectedId(res.activeBook.id);
-        setActiveBookId(res.activeBook.id);
-      }
-      setFilter('reading');
+      setRoomView('shelf');
+      setSelectedId(null);
     } catch (err) {
       setCreateBookError(
-        err instanceof Error ? err.message : 'Could not add book'
+        err instanceof Error ? err.message : 'Could not add book. Try again.'
       );
     } finally {
       setCreatingBook(false);
     }
   };
 
-  const navItems: { label: string; active?: boolean; onPress: () => void }[] = [
-    { label: 'Shelf', active: true, onPress: () => {} },
-    { label: 'Ranks', onPress: () => router.push('/tracker') },
-    { label: 'Profile', onPress: () => router.push('/profile') },
-  ];
-
-  const inlineThumbBook = pulledBook ?? activeBook ?? books[0] ?? null;
+  const showGalleryBackdrop = roomView === 'wall' || roomView === 'memory';
 
   return (
-    <View className="flex-1 shelf3d-paper">
-      {/* Guest Mode Banner (Guest sessions only) */}
-      {isGuest && (
+    <View className="study-root">
+      <View className="study-photo-frame">
+        {/* REAL PHOTOREALISTIC STUDY ROOM PHOTO (Kinfolk/Architectural Digest light-mode interior) */}
+        <Image
+          source={require('../assets/study-room-bg.jpg')}
+          resizeMode="cover"
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            width: '100%',
+            height: '100%',
+          }}
+          accessibilityLabel="Sunlit minimalist reading study room"
+        />
+
+        {/* Soft warm cream overlay ONLY in Wall / Memory views so Shelf vs Wall are unmistakably distinct */}
         <View
-          className="border-b px-6 md:px-10 py-2.5"
-          style={{ backgroundColor: '#FBF1D6', borderColor: 'rgba(222, 173, 85, 0.65)' }}
+          className={`study-wall-backdrop ${showGalleryBackdrop ? 'is-active' : ''}`}
         >
-          <View className="w-full max-w-[1160px] self-center flex-row items-center justify-between gap-3 flex-wrap">
-            <View className="flex-row items-center gap-2.5 flex-1 min-w-[220px]">
-              <View className="px-2.5 py-0.5 rounded-full" style={{ backgroundColor: '#DEAD55' }}>
-                <Text className="font-mono-bold text-[10px] text-ink uppercase">
-                  Guest Mode
+          {roomView === 'wall' && (
+            <ScrollView
+              className="flex-1"
+              contentContainerStyle={{
+                paddingTop: 94,
+                paddingBottom: 60,
+                paddingHorizontal: 36,
+                maxWidth: 1180,
+                width: '100%',
+                alignSelf: 'center',
+                gap: 24,
+              }}
+              showsVerticalScrollIndicator={false}
+            >
+              <View className="flex-row items-center justify-between border-b border-line pb-3">
+                <Text
+                  className="text-ink"
+                  style={{ fontFamily: 'Fraunces_500Medium', fontSize: 26 }}
+                >
+                  Gallery Wall
+                </Text>
+                <Text
+                  className="font-mono-bold text-[11px] uppercase tracking-[0.9px]"
+                  style={{ color: '#2F3E3C' }}
+                >
+                  Finished ({finishedBooks.length})
                 </Text>
               </View>
-              <Text className="font-body text-[13px] text-ink flex-1">
-                Pre-loaded classics with sample thoughts · Try Classic Mic &amp; Post drafts!
-              </Text>
-            </View>
-            <View className="flex-row items-center gap-2">
-              <Pressable
-                onPress={() => setGuestTourOpen(true)}
-                className="flex-row items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface border border-line"
-              >
-                <HelpCircle size={13} color="#172726" />
-                <Text className="font-label text-[11px] text-ink">How It Works</Text>
-              </Pressable>
-              <Pressable
-                onPress={() => void handleRequestLogin()}
-                className="px-3.5 py-1.5 rounded-full bg-primary"
-              >
-                <Text className="font-label text-[11px] text-on-primary">
-                  Sign In / Sign Up
-                </Text>
-              </Pressable>
-            </View>
-          </View>
-        </View>
-      )}
 
-      {/* Minimal single-row top masthead (no sidebar, no redundant Live Call CTA) */}
-      <View className="border-b border-line px-6 md:px-10 py-4">
-        <View className="w-full max-w-[1160px] self-center flex-row items-center justify-between gap-4">
+              {finishedBooks.length === 0 ? (
+                <View className="py-20 items-center justify-center">
+                  <Text
+                    className="text-ink-2 text-center"
+                    style={{ fontFamily: 'Fraunces_400Regular_Italic', fontSize: 18 }}
+                  >
+                    No finished books yet.
+                  </Text>
+                </View>
+              ) : (
+                <View className="flex-row flex-wrap gap-7">
+                  {finishedBooks.map((book) => (
+                    <Pressable
+                      key={book.id}
+                      onPress={() => openBookPages(book)}
+                      accessibilityLabel={`${book.title} by ${book.author}`}
+                      className="study-focusable gap-2.5"
+                      style={{ width: 158 }}
+                    >
+                      <View
+                        style={{
+                          shadowColor: '#172726',
+                          shadowOpacity: 0.22,
+                          shadowRadius: 20,
+                          shadowOffset: { width: 8, height: 14 },
+                        }}
+                      >
+                        <BookCover book={book} width={158} height={224} showPostedDot />
+                      </View>
+                      <View className="gap-0.5">
+                        <Text
+                          className="text-ink"
+                          numberOfLines={1}
+                          style={{ fontFamily: 'Fraunces_500Medium', fontSize: 15 }}
+                        >
+                          {book.title}
+                        </Text>
+                        <Text
+                          numberOfLines={1}
+                          style={{
+                            fontFamily: 'DMSans_500Medium',
+                            fontSize: 12,
+                            color: '#2F3E3C',
+                          }}
+                        >
+                          {book.author || '—'} · Ch. {book.currentChapter}
+                        </Text>
+                      </View>
+                    </Pressable>
+                  ))}
+                </View>
+              )}
+            </ScrollView>
+          )}
+
+          {roomView === 'memory' && (
+            <View className="flex-1 items-center justify-center px-8">
+              <View className="max-w-[700px] w-full items-center gap-6">
+                <Text
+                  className="text-ink"
+                  style={{ fontFamily: 'Fraunces_500Medium', fontSize: 28 }}
+                >
+                  Reading Memory
+                </Text>
+                <View className="flex-row flex-wrap items-center justify-center gap-2.5">
+                  {traits.map((t, idx) => {
+                    const primary = idx === 0;
+                    return (
+                      <View
+                        key={t.id}
+                        className="flex-row items-center gap-2 px-4 py-2 rounded-full border"
+                        style={{
+                          backgroundColor: primary ? '#172726' : '#FFFDF9',
+                          borderColor: primary ? '#172726' : '#DFD9D0',
+                        }}
+                      >
+                        <Text
+                          className="font-label text-[12px]"
+                          style={{ color: primary ? '#FAF4EB' : '#172726' }}
+                        >
+                          {t.trait}
+                        </Text>
+                        <Pressable
+                          onPress={() => void removeTrait(t.id)}
+                          accessibilityLabel={`Remove ${t.trait}`}
+                          hitSlop={6}
+                        >
+                          <X
+                            size={12}
+                            color={primary ? '#FAF4EB' : '#67635C'}
+                            strokeWidth={2.2}
+                          />
+                        </Pressable>
+                      </View>
+                    );
+                  })}
+                  {traits.length === 0 && (
+                    <Text className="font-body text-[14px] text-muted">—</Text>
+                  )}
+                </View>
+              </View>
+            </View>
+          )}
+        </View>
+
+        {/* Minimal Transparent Top Masthead — ONLY Shelf · Ranks · Profile (NO Desk!) */}
+        <View className="study-masthead">
           <Pressable
             onPress={() => triggerLogoSplash(true)}
-            accessibilityLabel="Play Theia logo animation and go home"
-            className="flex-row items-center gap-2.5 shrink-0"
+            accessibilityLabel="Theia"
+            className="study-focusable flex-row items-center gap-2.5"
           >
             <Image
               source={require('../assets/logo-mark.png')}
               style={{ width: 32, height: 32, borderRadius: 16 }}
               accessibilityLabel="Theia logo"
             />
-            <Text className="font-body-medium text-[18px] text-ink tracking-[-0.4px]">
+            <Text
+              className="text-ink"
+              style={{
+                fontFamily: 'DMSans_500Medium',
+                fontSize: 18,
+                letterSpacing: -0.3,
+              }}
+            >
               Theia
             </Text>
           </Pressable>
 
-          <View className="flex-row items-center gap-6">
-            {navItems.map((item) => (
-              <Pressable key={item.label} onPress={item.onPress}>
-                <Text
-                  className={`text-[13px] ${
-                    item.active
-                      ? 'font-label text-ink underline'
-                      : 'font-body-medium text-ink-2 hover:text-ink'
-                  }`}
-                  style={
-                    item.active
-                      ? ({ textUnderlineOffset: '5px', textDecorationThickness: '1px' } as object)
-                      : undefined
-                  }
+          {/* Center Segmented Control: Shelf | Wall | Memory */}
+          <View
+            className="flex-row items-center border border-line rounded-sm overflow-hidden"
+            style={{ backgroundColor: 'rgba(255, 253, 249, 0.82)' }}
+          >
+            {(
+              [
+                { key: 'shelf', label: 'Shelf' },
+                { key: 'wall', label: 'Wall' },
+                { key: 'memory', label: 'Memory' },
+              ] as const
+            ).map((seg) => {
+              const active = roomView === seg.key;
+              return (
+                <Pressable
+                  key={seg.key}
+                  onPress={() => setRoomView(seg.key)}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: active }}
+                  className="study-focusable px-3.5 py-1.5"
+                  style={{ backgroundColor: active ? '#172726' : 'transparent' }}
                 >
-                  {item.label}
+                  <Text
+                    className="font-mono text-[10px] uppercase tracking-[0.9px]"
+                    style={{ color: active ? '#FAF4EB' : '#67635C' }}
+                  >
+                    {seg.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          {/* Right Minimal Underline Navigation — Shelf, Ranks, Profile + Add Book */}
+          <View className="flex-row items-center gap-6">
+            {(
+              [
+                { label: 'Shelf', active: true, onPress: () => setRoomView('shelf') },
+                { label: 'Ranks', onPress: () => router.push('/tracker') },
+                { label: 'Profile', onPress: () => router.push('/profile') },
+              ] as { label: string; active?: boolean; onPress: () => void }[]
+            ).map((nav) => (
+              <Pressable key={nav.label} onPress={nav.onPress} className="study-nav-link">
+                <Text
+                  style={{
+                    fontFamily: nav.active ? 'DMSans_700Bold' : 'DMSans_500Medium',
+                    fontSize: 13.5,
+                    color: nav.active ? '#172726' : '#2F3E3C',
+                    textDecorationLine: nav.active ? 'underline' : 'none',
+                  }}
+                >
+                  {nav.label}
                 </Text>
               </Pressable>
             ))}
 
-            {!isGuest && (
-              <Pressable
-                onPress={() => {
-                  setCreateBookError(null);
-                  setNewBookOpen(true);
-                }}
-                accessibilityLabel="Add a new book"
-                className="flex-row items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-primary active:opacity-85"
-              >
-                <Plus size={13} color="#FFFCF6" strokeWidth={2.5} />
-                <Text className="font-label text-[12px] text-on-primary">
-                  Add Book
-                </Text>
-              </Pressable>
-            )}
+            <Pressable
+              onPress={handleOpenAddBook}
+              accessibilityLabel="Add book"
+              className="study-focusable flex-row items-center gap-1.5 rounded-md px-3 py-1.5"
+              style={{ backgroundColor: '#005552' }}
+            >
+              <Plus size={13} color="#FAF4EB" strokeWidth={2.3} />
+              <Text className="font-label text-[12px]" style={{ color: '#FAF4EB' }}>
+                Add Book
+              </Text>
+            </Pressable>
           </View>
         </View>
-      </View>
 
-      <ScrollView
-        className="flex-1"
-        contentContainerStyle={{ paddingBottom: 64 }}
-        showsVerticalScrollIndicator={false}
-      >
-        <View className="w-full max-w-[1160px] self-center px-6 md:px-10 pt-10 gap-8">
-          {/* Clean tight-tracked neo-grotesque display headline with baseline-aligned inline cover */}
-          <View className="items-center gap-5">
-            <Text
-              className="shelf3d-headline text-ink text-center"
-              style={{
-                fontSize: 52,
-                lineHeight: 58,
-                letterSpacing: -2.1,
-              }}
-            >
-              {'One Shelf for '}
-              {inlineThumbBook ? (
-                <Pressable
-                  onPress={() => handleSelectBook(inlineThumbBook)}
-                  className="shelf3d-inline-book"
-                  style={{
-                    backgroundColor: inlineThumbBook.coverPalette.bg,
-                    borderWidth: 1,
-                    borderColor: 'rgba(23, 39, 38, 0.14)',
-                  }}
-                >
-                  {inlineThumbBook.coverUrl ? (
-                    <Image
-                      source={{ uri: inlineThumbBook.coverUrl }}
-                      style={{ width: '100%', height: '100%' }}
-                      resizeMode="cover"
-                    />
-                  ) : (
-                    <Text
-                      numberOfLines={2}
-                      style={{
-                        color: inlineThumbBook.coverPalette.text,
-                        fontSize: 8,
-                        lineHeight: 9,
-                        fontWeight: '700',
-                        paddingHorizontal: 3,
-                        textAlign: 'center',
-                      }}
-                    >
-                      {inlineThumbBook.shortTitle ?? inlineThumbBook.title}
-                    </Text>
-                  )}
-                </Pressable>
-              ) : null}
-              {' Every Book.'}
-            </Text>
-
-            {/* Minimal underline filter strip */}
-            <View className="flex-row flex-wrap items-center justify-center gap-6">
-              {(
-                [
-                  { key: 'all', label: `All (${books.length})` },
-                  { key: 'reading', label: `Reading (${readingBooks.length})` },
-                  { key: 'finished', label: `Finished (${finishedBooks.length})` },
-                  { key: 'memory', label: `Memory (${traits.length})` },
-                ] as { key: ShelfFilter; label: string }[]
-              ).map((t) => {
-                const active = filter === t.key;
-                return (
-                  <Pressable key={t.key} onPress={() => setFilter(t.key)}>
-                    <Text
-                      className={`font-mono text-[11px] uppercase tracking-[0.8px] ${
-                        active ? 'text-ink underline' : 'text-muted hover:text-ink'
-                      }`}
-                      style={
-                        active
-                          ? ({ textUnderlineOffset: '5px', textDecorationThickness: '1px' } as object)
-                          : undefined
-                      }
-                    >
-                      {t.label}
+        {/* SHELF VIEW: Upper Cream Wall Projection + Flush Spines on Real Oak Shelf + Next Reads */}
+        {roomView === 'shelf' && (
+          <>
+            {!activeShelfBook && (
+              <View className="study-gallery-stage items-center justify-center">
+                <View className="study-frosted-sheet rounded-2xl px-8 py-7 items-center gap-3.5 max-w-[420px]">
+                  <Text
+                    className="text-ink text-center"
+                    style={{ fontFamily: 'Fraunces_500Medium', fontSize: 22 }}
+                  >
+                    No active books on your shelf
+                  </Text>
+                  <Pressable
+                    onPress={handleOpenAddBook}
+                    accessibilityLabel="Add book"
+                    className="study-focusable flex-row items-center gap-1.5 rounded-md px-4 py-2.5"
+                    style={{ backgroundColor: '#005552' }}
+                  >
+                    <Plus size={14} color="#FAF4EB" strokeWidth={2.3} />
+                    <Text className="font-label text-[13px]" style={{ color: '#FAF4EB' }}>
+                      Add Book
                     </Text>
                   </Pressable>
-                );
-              })}
-            </View>
-          </View>
-
-          {filter === 'memory' ? (
-            /* Cross-Book Reading Memory */
-            <View className="max-w-[760px] w-full self-center border-t border-b border-line py-8 gap-5">
-              <Text className="font-headline text-headline-sm text-ink">
-                Reading Memory
-              </Text>
-              <View className="flex-row flex-wrap gap-2">
-                {traits.map((t, idx) => {
-                  const primaryChip = idx === 0;
-                  return (
-                    <View
-                      key={t.id}
-                      className={`flex-row items-center gap-2 px-3.5 py-1.5 rounded-full ${
-                        primaryChip
-                          ? 'bg-ink'
-                          : 'bg-surface border border-line'
-                      }`}
-                    >
-                      <Text
-                        className={`font-label text-label-md ${
-                          primaryChip ? 'text-background' : 'text-ink'
-                        }`}
-                      >
-                        {t.trait}
-                      </Text>
-                      <Pressable
-                        onPress={() => void removeTrait(t.id)}
-                        accessibilityLabel={`Remove ${t.trait}`}
-                        hitSlop={6}
-                      >
-                        <X
-                          size={13}
-                          color={primaryChip ? '#FAF4EB' : '#67635C'}
-                          strokeWidth={2.2}
-                        />
-                      </Pressable>
-                    </View>
-                  );
-                })}
-                {traits.length === 0 && (
-                  <Text className="font-body text-body-sm text-muted">
-                    No reading traits saved yet.
-                  </Text>
-                )}
-              </View>
-            </View>
-          ) : visibleBooks.length === 0 ? (
-            <View className="max-w-[560px] w-full self-center py-16 items-center gap-4 border-t border-b border-line">
-              <Text className="font-headline text-headline-sm text-ink">
-                Empty shelf
-              </Text>
-              {!isGuest && (
-                <Pressable
-                  onPress={() => {
-                    setCreateBookError(null);
-                    setNewBookOpen(true);
-                  }}
-                  className="px-5 py-2.5 rounded-md bg-primary"
-                >
-                  <Text className="font-label text-label-sm text-on-primary">
-                    + Add a book
-                  </Text>
-                </Pressable>
-              )}
-            </View>
-          ) : (
-            <View className="gap-8">
-              {/* True CSS 3D Bookshelf */}
-              <View className="shelf3d-viewport">
-                <View className="shelf3d-row">
-                  {visibleBooks.map((book, idx) => {
-                    const isPulled = pulledBook?.id === book.id;
-                    const h = bookHeight(book, idx);
-                    const { bg, accent, text } = book.coverPalette;
-                    return (
-                      <Pressable
-                        key={book.id}
-                        onPress={() => handleSelectBook(book)}
-                        accessibilityLabel={`Select ${book.title}`}
-                        className={`shelf3d-slot ${
-                          isPulled ? 'shelf3d-pulled' : 'shelf3d-resting'
-                        }`}
-                        style={{ height: h }}
-                      >
-                        <View className="shelf3d-body" style={{ height: h }}>
-                          {/* Spine */}
-                          <View
-                            className="shelf3d-face shelf3d-spine"
-                            style={{ backgroundColor: bg }}
-                          >
-                            <View
-                              style={{
-                                width: 6,
-                                height: 6,
-                                borderRadius: 999,
-                                backgroundColor: accent,
-                              }}
-                            />
-                            <Text
-                              className="shelf3d-spine-title"
-                              style={{ color: text }}
-                            >
-                              {book.shortTitle ?? book.title}
-                            </Text>
-                            <Text
-                              className="font-mono text-[9px]"
-                              style={{ color: text, opacity: 0.78 }}
-                            >
-                              {book.currentChapter}
-                            </Text>
-                          </View>
-
-                          {/* Front Cover */}
-                          <View
-                            className="shelf3d-face shelf3d-front"
-                            style={{
-                              backgroundColor: bg,
-                              padding: book.coverUrl ? 0 : 14,
-                              paddingLeft: book.coverUrl ? 0 : 18,
-                              justifyContent: 'space-between',
-                            }}
-                          >
-                            {book.coverUrl ? (
-                              <Image
-                                source={{ uri: book.coverUrl }}
-                                style={{ width: '100%', height: '100%' }}
-                                resizeMode="cover"
-                              />
-                            ) : (
-                              <>
-                                <View className="flex-row items-center justify-between gap-1">
-                                  <View
-                                    style={{
-                                      width: 24,
-                                      height: 2,
-                                      backgroundColor: accent,
-                                      opacity: 0.85,
-                                    }}
-                                  />
-                                  <Text
-                                    className="font-mono text-[9px]"
-                                    style={{ color: text, opacity: 0.78 }}
-                                  >
-                                    CH. {book.currentChapter}
-                                  </Text>
-                                </View>
-                                <View className="gap-1.5">
-                                  <Text
-                                    numberOfLines={3}
-                                    style={{
-                                      color: text,
-                                      fontFamily: 'Fraunces_500Medium',
-                                      fontSize: 17,
-                                      lineHeight: 20,
-                                    }}
-                                  >
-                                    {book.title}
-                                  </Text>
-                                  <Text
-                                    numberOfLines={1}
-                                    style={{
-                                      color: text,
-                                      opacity: 0.76,
-                                      fontSize: 11,
-                                    }}
-                                  >
-                                    {book.author || ''}
-                                  </Text>
-                                </View>
-                                <Text
-                                  className="font-mono text-[9px]"
-                                  style={{ color: text, opacity: 0.7 }}
-                                >
-                                  {book.thoughtCount} notes
-                                </Text>
-                              </>
-                            )}
-                          </View>
-
-                          {/* Cream page block edge */}
-                          <View className="shelf3d-face shelf3d-pages" />
-                        </View>
-                      </Pressable>
-                    );
-                  })}
                 </View>
-
-                {/* Architectural light oak / limestone shelf ledge */}
-                <View className="shelf3d-plank-top" />
-                <View className="shelf3d-plank-front" />
               </View>
+            )}
+            {activeShelfBook && (
+              <View key={activeShelfBook.id} className="study-gallery-stage">
+                {/* Left Museum Placard */}
+                <View className="study-placard-col gap-2.5">
+                  {activeShelfBook.author ? (
+                    <Text
+                      className="font-mono-bold text-[12px] uppercase tracking-[1px]"
+                      style={{ color: '#172726' }}
+                    >
+                      {activeShelfBook.author}
+                    </Text>
+                  ) : null}
 
-              {/* Minimal Unboxed Active Book Folio */}
-              {pulledBook && (
-                <View
-                  key={pulledBook.id}
-                  className="shelf3d-folio-enter max-w-[940px] w-full self-center pt-6 flex-row flex-wrap gap-8 items-start"
-                >
-                  <View style={{ flex: 1, minWidth: 280 }} className="gap-2.5">
-                    <Text className="font-mono text-[11px] uppercase tracking-[0.8px] text-muted">
-                      {pulledBook.status === 'finished' ? 'Finished' : 'Reading'} · Ch.{' '}
-                      {pulledBook.currentChapter} · Last read {formatLastRead(pulledBook.updatedAt)}
+                  <Text
+                    className="text-ink"
+                    numberOfLines={2}
+                    style={{
+                      fontFamily: 'Fraunces_500Medium',
+                      fontSize: 34,
+                      lineHeight: 38,
+                      letterSpacing: -0.6,
+                    }}
+                  >
+                    {activeShelfBook.title}
+                  </Text>
+
+                  <Text
+                    className="font-mono-bold text-[11px] uppercase tracking-[0.7px]"
+                    style={{ color: '#2F3E3C' }}
+                  >
+                    Reading · Ch. {activeShelfBook.currentChapter} · Last read{' '}
+                    {formatLastRead(activeShelfBook.updatedAt)}
+                  </Text>
+
+                  {latestNote ? (
+                    <Text
+                      numberOfLines={3}
+                      className="text-ink pt-1"
+                      style={{
+                        fontFamily: 'Fraunces_400Regular_Italic',
+                        fontSize: 15.5,
+                        lineHeight: 22,
+                      }}
+                    >
+                      “{latestNote.cleanedNote}”
                     </Text>
-                    <Text className="font-headline text-[30px] leading-[36px] text-ink">
-                      {pulledBook.title}
-                    </Text>
-                    {pulledBook.author ? (
-                      <Text className="font-body text-body-md text-ink-2">
-                        {pulledBook.author}
+                  ) : (
+                    <Text className="font-body text-[13px] text-muted pt-1">—</Text>
+                  )}
+
+                  {/* Minimal Lucide-Icon Actions (zero emojis, crisp 1-word labels) */}
+                  <View className="flex-row flex-wrap items-center gap-2 pt-2">
+                    <Pressable
+                      onPress={() => {
+                        setActiveBookId(activeShelfBook.id);
+                        router.push('/live');
+                      }}
+                      accessibilityLabel="Live voice"
+                      className="study-focusable px-3.5 py-2 rounded-md flex-row items-center gap-1.5"
+                      style={{ backgroundColor: '#172726' }}
+                    >
+                      {isGuest ? (
+                        <Lock size={12} color="#FAF4EB" strokeWidth={2.2} />
+                      ) : (
+                        <AudioWaveform size={13} color="#FAF4EB" strokeWidth={2.2} />
+                      )}
+                      <Text className="font-label text-[12px]" style={{ color: '#FAF4EB' }}>
+                        Live
                       </Text>
-                    ) : null}
+                    </Pressable>
 
-                    <View className="flex-row flex-wrap items-center gap-2 pt-3">
-                      <Pressable
-                        onPress={() => {
-                          setActiveBookId(pulledBook.id);
-                          router.push('/live');
-                        }}
-                        className={`px-4 py-2.5 rounded-md active:opacity-85 flex-row items-center gap-1.5 ${
-                          isGuest ? 'bg-surface-2 border border-line' : 'bg-ink'
-                        }`}
-                      >
-                        {isGuest && <Lock size={12} color="#67635C" strokeWidth={2} />}
-                        <Text
-                          className={`font-label text-label-sm ${
-                            isGuest ? 'text-ink-2' : 'text-background'
-                          }`}
-                        >
-                          {isGuest ? 'Live Call (Sign in)' : 'Live Call'}
-                        </Text>
-                      </Pressable>
+                    <Pressable
+                      onPress={() => {
+                        setActiveBookId(activeShelfBook.id);
+                        router.push('/capture');
+                      }}
+                      accessibilityLabel="Talk"
+                      className="study-focusable px-3.5 py-2 rounded-md border flex-row items-center gap-1.5"
+                      style={{
+                        borderColor: '#172726',
+                        backgroundColor: 'rgba(255,253,249,0.6)',
+                      }}
+                    >
+                      <Mic size={13} color="#172726" strokeWidth={2.2} />
+                      <Text className="font-label text-[12px] text-ink">Talk</Text>
+                    </Pressable>
 
-                      <Pressable
-                        onPress={() => {
-                          setActiveBookId(pulledBook.id);
-                          router.push('/capture');
-                        }}
-                        className="px-4 py-2.5 rounded-md border border-ink active:bg-surface-2"
-                      >
-                        <Text className="font-label text-label-sm text-ink">
-                          Talk
-                        </Text>
-                      </Pressable>
-
-                      <Pressable
-                        onPress={() => {
-                          setActiveBookId(pulledBook.id);
-                          router.push('/recap-sheet');
-                        }}
-                        className="px-4 py-2.5 rounded-md border border-line bg-surface active:bg-surface-2"
-                      >
-                        <Text className="font-label text-label-sm text-ink">
-                          Recap
-                        </Text>
-                      </Pressable>
-
-                      <Pressable
-                        onPress={() => {
-                          setActiveBookId(pulledBook.id);
-                          router.push(
-                            pulledBook.status === 'finished'
-                              ? `/draft/${pulledBook.id}`
-                              : `/stage/${pulledBook.id}`
-                          );
-                        }}
-                        className="px-4 py-2.5 rounded-md border border-line bg-surface active:bg-surface-2"
-                      >
-                        <Text className="font-label text-label-sm text-primary">
-                          {pulledBook.status === 'finished' ? 'Post / Draft' : 'Review'}
-                        </Text>
-                      </Pressable>
-                    </View>
+                    <Pressable
+                      onPress={() => {
+                        setActiveBookId(activeShelfBook.id);
+                        router.push(
+                          activeShelfBook.status === 'finished'
+                            ? `/draft/${activeShelfBook.id}`
+                            : `/stage/${activeShelfBook.id}`
+                        );
+                      }}
+                      accessibilityLabel={
+                        activeShelfBook.status === 'finished' ? 'Draft' : 'Review'
+                      }
+                      className="study-focusable px-3.5 py-2 rounded-md border border-line bg-surface flex-row items-center gap-1.5"
+                    >
+                      <Sparkles size={13} color="#005552" strokeWidth={2.1} />
+                      <Text className="font-label text-[12px]" style={{ color: '#005552' }}>
+                        {activeShelfBook.status === 'finished' ? 'Draft' : 'Review'}
+                      </Text>
+                    </Pressable>
                   </View>
 
-                  <View
-                    style={{ flex: 1.2, minWidth: 280 }}
-                    className="border-t md:border-t-0 md:border-l border-line pt-6 md:pt-0 md:pl-8 gap-3.5"
-                  >
-                    {latestNote ? (
-                      <Text className="font-headline-italic text-[19px] leading-[28px] text-ink">
-                        “{latestNote.cleanedNote}”
-                      </Text>
-                    ) : (
-                      <Text className="font-body text-body-sm text-muted">
-                        No notes saved for Ch. {pulledBook.currentChapter} yet.
-                      </Text>
+                  <View className="flex-row items-center gap-5 pt-1">
+                    {activeShelfBook.status !== 'finished' && (
+                      <Pressable
+                        onPress={() => void handleMarkFinished(activeShelfBook)}
+                        disabled={finishingId === activeShelfBook.id}
+                        className="study-focusable flex-row items-center gap-1.5"
+                      >
+                        {finishingId === activeShelfBook.id ? (
+                          <ActivityIndicator size="small" color="#172726" />
+                        ) : (
+                          <>
+                            <CheckCircle2 size={14} color="#172726" strokeWidth={2.2} />
+                            <Text
+                              style={{
+                                fontFamily: 'DMSans_500Medium',
+                                fontSize: 12.5,
+                                color: '#172726',
+                                textDecorationLine: 'underline',
+                              }}
+                            >
+                              Finish
+                            </Text>
+                          </>
+                        )}
+                      </Pressable>
                     )}
 
-                    <View className="flex-row flex-wrap items-center gap-5 pt-1">
-                      {pulledBook.status !== 'finished' && (
-                        <Pressable
-                          onPress={() => void handleMarkFinished(pulledBook)}
-                          disabled={finishingId === pulledBook.id}
-                          className="flex-row items-center gap-1.5"
-                        >
-                          {finishingId === pulledBook.id ? (
-                            <ActivityIndicator size="small" color="#172726" />
-                          ) : (
-                            <>
-                              <CheckCircle2 size={14} color="#172726" strokeWidth={2} />
-                              <Text className="font-body-medium text-body-sm text-ink underline">
-                                Mark finished
-                              </Text>
-                            </>
-                          )}
-                        </Pressable>
-                      )}
-
-                      <Pressable
-                        onPress={() => {
-                          if (isGuest) {
-                            setGuestAuthPrompt('Sign in to remove books from your shelf.');
-                          } else {
-                            setBookPendingDelete(pulledBook);
-                          }
+                    <Pressable
+                      onPress={() => {
+                        if (isGuest) setGuestAuthPrompt('Sign in to remove books.');
+                        else setBookPendingDelete(activeShelfBook);
+                      }}
+                      accessibilityLabel={`Delete ${activeShelfBook.title}`}
+                      className="study-focusable flex-row items-center gap-1"
+                    >
+                      <Trash2 size={14} color="#3A4644" strokeWidth={2.1} />
+                      <Text
+                        style={{
+                          fontFamily: 'DMSans_500Medium',
+                          fontSize: 12.5,
+                          color: '#2F3E3C',
                         }}
-                        className="flex-row items-center gap-1.5"
                       >
-                        {isGuest ? (
-                          <Lock size={13} color="#67635C" strokeWidth={2} />
-                        ) : (
-                          <Trash2 size={13} color="#67635C" strokeWidth={2} />
-                        )}
-                        <Text className="font-body text-body-sm text-ink-2 hover:text-danger">
-                          {isGuest ? 'Delete (Sign in)' : 'Delete'}
-                        </Text>
-                      </Pressable>
-                    </View>
+                        Delete
+                      </Text>
+                    </Pressable>
                   </View>
                 </View>
-              )}
 
-              {/* Next Reads / Recommended Books (Library Shelf Loader while fetching) */}
-              {(loadingNextReads || nextReads.length > 0) && (
-                <View className="max-w-[940px] w-full self-center border-t border-line pt-8 gap-4">
-                  <View className="flex-row items-center justify-between gap-2">
-                    <View className="flex-row items-center gap-2">
-                      <Sparkles size={14} color="#B84E1E" />
-                      <Text className="font-headline text-headline-sm text-ink">
-                        {latestFinished
-                          ? `Next Reads · Because you finished ${latestFinished.shortTitle ?? latestFinished.title}`
-                          : 'Recommended for You'}
-                      </Text>
-                    </View>
-                  </View>
-
-                  {loadingNextReads ? (
-                    <div className="lib-search-box">
-                      <div className="lib-shelf-wrap">
-                        <div className="lib-spines">
-                          <div className="lib-spine" style={{ height: 48, backgroundColor: '#163A3A', '--d': '0s' } as React.CSSProperties} />
-                          <div className="lib-spine" style={{ height: 56, backgroundColor: '#B84E1E', '--d': '0.28s' } as React.CSSProperties} />
-                          <div className="lib-spine" style={{ height: 44, backgroundColor: '#7D4E6E', '--d': '0.56s' } as React.CSSProperties} />
-                          <div className="lib-spine" style={{ height: 54, backgroundColor: '#005552', '--d': '0.84s' } as React.CSSProperties} />
-                          <div className="lib-spine" style={{ height: 46, backgroundColor: '#4A2B24', '--d': '1.12s' } as React.CSSProperties} />
-                          <div className="lib-spine" style={{ height: 52, backgroundColor: '#1E3F4B', '--d': '1.40s' } as React.CSSProperties} />
-                          <div className="lib-beam" />
-                        </div>
-                        <div className="lib-ledge" />
-                      </div>
-                      <div
+                {/* Center Museum-Lit Projected Hardcover (2nd tap opens 5-stage page-turning overlay) */}
+                <View className="study-cover-col">
+                  <Pressable
+                    onPress={() => openBookPages(activeShelfBook)}
+                    accessibilityLabel={`Open ${activeShelfBook.title}`}
+                    className="study-focusable"
+                  >
+                    <View className="study-projected-book">
+                      <View className="study-projected-pages" />
+                      <View
+                        className="study-projected-cover"
                         style={{
-                          fontFamily: 'Fraunces_400Regular_Italic, Georgia, serif',
-                          fontSize: 15,
-                          color: '#67635C',
+                          backgroundColor: activeShelfBook.coverPalette.bg,
+                          padding: activeShelfBook.coverUrl ? 0 : 20,
+                          paddingLeft: activeShelfBook.coverUrl ? 0 : 24,
+                          justifyContent: 'space-between',
                         }}
                       >
-                        Searching the library shelf for your next reads…
-                      </div>
-                    </div>
-                  ) : (
-                  <View className="flex-row flex-wrap gap-4 shelf3d-folio-enter">
-                    {nextReads.map((rec) => {
+                        {activeShelfBook.coverUrl ? (
+                          <Image
+                            source={{ uri: activeShelfBook.coverUrl }}
+                            style={{ width: '100%', height: '100%' }}
+                            resizeMode="cover"
+                          />
+                        ) : (
+                          <>
+                            <View className="flex-row items-center justify-between">
+                              <View
+                                style={{
+                                  width: 30,
+                                  height: 2,
+                                  backgroundColor: activeShelfBook.coverPalette.accent,
+                                  opacity: 0.9,
+                                }}
+                              />
+                              <Text
+                                className="font-mono text-[10px]"
+                                style={{
+                                  color: activeShelfBook.coverPalette.text,
+                                  opacity: 0.8,
+                                }}
+                              >
+                                CH. {activeShelfBook.currentChapter}
+                              </Text>
+                            </View>
+                            <View className="gap-1.5">
+                              <Text
+                                numberOfLines={4}
+                                style={{
+                                  color: activeShelfBook.coverPalette.text,
+                                  fontFamily: 'Fraunces_500Medium',
+                                  fontSize: 24,
+                                  lineHeight: 28,
+                                }}
+                              >
+                                {activeShelfBook.title}
+                              </Text>
+                              <Text
+                                numberOfLines={1}
+                                style={{
+                                  color: activeShelfBook.coverPalette.text,
+                                  fontFamily: 'DMSans_400Regular',
+                                  fontSize: 12.5,
+                                  opacity: 0.78,
+                                }}
+                              >
+                                {activeShelfBook.author || ''}
+                              </Text>
+                            </View>
+                            <Text
+                              className="font-mono text-[10px]"
+                              style={{
+                                color: activeShelfBook.coverPalette.text,
+                                opacity: 0.65,
+                              }}
+                            >
+                              {activeShelfBook.thoughtCount}
+                            </Text>
+                          </>
+                        )}
+                        <View className="study-projected-sheen" />
+                      </View>
+                    </View>
+                  </Pressable>
+                </View>
+
+                {/* Right Bigger, Richly Decorated Frosted Audio Recap Player */}
+                <View className="study-recap-col">
+                  <Pressable
+                    onPress={() => {
+                      setActiveBookId(activeShelfBook.id);
+                      router.push('/recap-sheet');
+                    }}
+                    accessibilityLabel={`Play recap for ${activeShelfBook.title}`}
+                    className="study-recap-card study-focusable gap-3.5"
+                  >
+                    <View className="flex-row items-center gap-3">
+                      <View
+                        style={{
+                          shadowColor: '#172726',
+                          shadowOpacity: 0.16,
+                          shadowRadius: 10,
+                          shadowOffset: { width: 3, height: 6 },
+                        }}
+                      >
+                        <BookCover book={activeShelfBook} width={52} height={72} compact />
+                      </View>
+                      <View className="flex-1 min-w-0 gap-1">
+                        <View className="self-start flex-row items-center gap-1 px-2 py-0.5 rounded-full bg-primary-soft">
+                          <Headphones size={10} color="#004340" strokeWidth={2.2} />
+                          <Text className="font-mono-bold text-[9px] text-on-primary-soft uppercase">
+                            Audio Recap
+                          </Text>
+                        </View>
+                        <Text
+                          className="text-ink"
+                          numberOfLines={1}
+                          style={{ fontFamily: 'Fraunces_500Medium', fontSize: 16 }}
+                        >
+                          {activeShelfBook.shortTitle ?? activeShelfBook.title}
+                        </Text>
+                        <Text className="font-mono text-[10px] text-muted">
+                          Ch. {activeShelfBook.currentChapter} · {activeShelfBook.thoughtCount} notes
+                        </Text>
+                      </View>
+                    </View>
+
+                    {/* Decorative Equalizer Waveform */}
+                    <View className="flex-row items-end justify-between h-7 px-1">
+                      {EQ_BARS.map((h, i) => (
+                        <View
+                          key={i}
+                          className="study-eq-bar"
+                          style={{
+                            height: h,
+                            opacity: i < 9 ? 0.9 : 0.34,
+                            animationDelay: `${(i * 0.11).toFixed(2)}s`,
+                          } as object}
+                        />
+                      ))}
+                    </View>
+
+                    {/* Timeline & Play Row */}
+                    <View className="gap-2">
+                      <View className="h-1 w-full rounded-full bg-line overflow-hidden">
+                        <View
+                          className="h-full rounded-full bg-primary"
+                          style={{ width: '42%' }}
+                        />
+                      </View>
+                      <View className="flex-row items-center justify-between pt-0.5">
+                        <View className="flex-row items-center gap-1">
+                          <RotateCcw size={12} color="#67635C" strokeWidth={2} />
+                          <Text className="font-mono text-[10px] text-muted">0:22 / 0:54</Text>
+                        </View>
+                        <View
+                          className="w-9 h-9 rounded-full items-center justify-center"
+                          style={{
+                            backgroundColor: '#172726',
+                            shadowColor: '#172726',
+                            shadowOpacity: 0.22,
+                            shadowRadius: 8,
+                            shadowOffset: { width: 0, height: 3 },
+                          }}
+                        >
+                          <Play size={14} color="#FAF4EB" fill="#FAF4EB" />
+                        </View>
+                      </View>
+                    </View>
+                  </Pressable>
+                </View>
+              </View>
+            )}
+
+            {/* Standing Active Hardcover Spines Aligned 100% FLUSH on the Real Oak Shelf Photo */}
+            <View className="study-shelf-books">
+              <View className="study-spines-row">
+                {readingBooks.map((book, idx) => {
+                  const isActive = activeShelfBook?.id === book.id;
+                  const h = getSpineHeight(book, idx);
+                  const w = getSpineWidth(book);
+                  const { bg, accent, text } = book.coverPalette;
+                  return (
+                    <Pressable
+                      key={book.id}
+                      onPress={() => handleSpinePress(book)}
+                      accessibilityLabel={`${book.title} by ${book.author}`}
+                      className={`study-spine-slot study-focusable ${
+                        isActive ? 'is-pulled' : ''
+                      }`}
+                      style={{
+                        width: w,
+                        height: h,
+                        backgroundColor: bg,
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        paddingVertical: 8,
+                      }}
+                    >
+                      <View
+                        style={{
+                          width: 4,
+                          height: 4,
+                          borderRadius: 999,
+                          backgroundColor: accent,
+                          opacity: 0.9,
+                        }}
+                      />
+
+                      <Text className="shelf3d-spine-title" style={{ color: text }}>
+                        {book.shortTitle ?? book.title}
+                      </Text>
+
+                      <Text
+                        className="font-mono text-[8px]"
+                        style={{ color: text, opacity: 0.8 }}
+                      >
+                        {book.currentChapter}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+
+            {/* Dedicated Space for Book Recommendations along the Lower-Right Floor Zone */}
+            {(loadingNextReads || liveNextReads.length > 0) && (
+              <View className="study-nextreads-strip">
+                <View className="flex-row items-center gap-1.5 shrink-0 pr-1">
+                  <Sparkles size={13} color="#B84E1E" strokeWidth={2.2} />
+                  <Text className="font-mono-bold text-[10px] uppercase tracking-[0.8px] text-ink">
+                    Next Reads
+                  </Text>
+                </View>
+
+                {loadingNextReads ? (
+                  <View className="study-frosted-sheet rounded-lg px-4 py-2.5 flex-row items-center gap-2">
+                    <ActivityIndicator size="small" color="#005552" />
+                    <Text className="font-body text-[12px] text-ink-2">
+                      Finding picks…
+                    </Text>
+                  </View>
+                ) : (
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={{ gap: 10, paddingRight: 4 }}
+                  >
+                    {liveNextReads.map((rec) => {
                       const isAdded = Boolean(addedRecIds[rec.id]);
                       const isAdding = addingRecId === rec.id;
                       return (
                         <Pressable
                           key={rec.id}
                           onPress={() => setSelectedRecBook(rec)}
-                          style={{ width: '48.5%', minWidth: 260 }}
-                          className="bg-surface border border-line rounded-md p-3.5 flex-row gap-3 items-start hover:border-ink/40"
+                          className="study-frosted-sheet rounded-lg px-3 py-2 flex-row items-center gap-2.5"
+                          style={{ width: 224 }}
                         >
-                          <BookCover
-                            book={recommendedToBookStub(rec)}
-                            width={46}
-                            height={66}
-                          />
-                          <View className="flex-1 min-w-0 gap-1">
-                            <Text className="font-headline text-title-md text-ink" numberOfLines={1}>
+                          <BookCover book={recommendedToBookStub(rec)} width={32} height={46} compact />
+                          <View className="flex-1 min-w-0 gap-0.5">
+                            <Text
+                              className="text-ink"
+                              numberOfLines={1}
+                              style={{ fontFamily: 'Fraunces_500Medium', fontSize: 13 }}
+                            >
                               {rec.title}
                             </Text>
-                            <Text className="font-body text-[12px] text-ink-2" numberOfLines={1}>
+                            <Text className="font-body text-[10.5px] text-ink-2" numberOfLines={1}>
                               {rec.author}
                             </Text>
                             <Pressable
@@ -868,22 +1020,22 @@ export default function ShelfWebScreen() {
                                 void handleStartRecommendedBook(rec);
                               }}
                               disabled={isAdded || isAdding}
-                              className="self-start flex-row items-center gap-1 pt-1"
+                              className="self-start flex-row items-center gap-1 pt-0.5"
                             >
                               {isAdding ? (
                                 <ActivityIndicator size="small" color="#005552" />
                               ) : isAdded ? (
                                 <>
-                                  <Check size={12} color="#1B5E37" strokeWidth={2.4} />
-                                  <Text className="font-label text-[11px] text-on-success-soft">
+                                  <Check size={10} color="#1B5E37" />
+                                  <Text className="font-label text-[10px] text-on-success-soft">
                                     Added
                                   </Text>
                                 </>
                               ) : (
                                 <>
-                                  <Plus size={12} color="#005552" strokeWidth={2.4} />
-                                  <Text className="font-label text-[11px] text-primary">
-                                    Start Reading
+                                  <Plus size={10} color="#005552" />
+                                  <Text className="font-label text-[10px] text-primary">
+                                    Add
                                   </Text>
                                 </>
                               )}
@@ -892,44 +1044,15 @@ export default function ShelfWebScreen() {
                         </Pressable>
                       );
                     })}
-                  </View>
-                  )}
-                </View>
-              )}
-            </View>
-          )}
-        </View>
-      </ScrollView>
+                  </ScrollView>
+                )}
+              </View>
+            )}
+          </>
+        )}
+      </View>
 
-      <PostCompletionRecModal
-        visible={Boolean(completedModalBook)}
-        completedBook={completedModalBook}
-        onClose={() => setCompletedModalBook(null)}
-        onStartRecommendedBook={handleStartRecommendedBook}
-        onDraftReview={(book) => {
-          setActiveBookId(book.id);
-          router.push(`/stage/${book.id}`);
-        }}
-      />
-      <RecommendedBookDetailModal
-        book={selectedRecBook}
-        visible={Boolean(selectedRecBook)}
-        isAdding={selectedRecBook ? addingRecId === selectedRecBook.id : false}
-        isAdded={selectedRecBook ? Boolean(addedRecIds[selectedRecBook.id]) : false}
-        onClose={() => setSelectedRecBook(null)}
-        onStartReading={handleStartRecommendedBook}
-      />
-      <ConfirmDeleteModal
-        visible={Boolean(bookPendingDelete)}
-        title={bookPendingDelete ? `Delete “${bookPendingDelete.title}”?` : 'Delete book?'}
-        subtitle="Removes this book, its saved notes, and any drafts."
-        confirmLabel="Delete"
-        busy={deletingBook}
-        onCancel={() => setBookPendingDelete(null)}
-        onConfirm={() => void handleConfirmDeleteBook()}
-      />
-
-      {/* Realistic 5-Stage 3D Book-Opening & Page-Turning Modal */}
+      {/* 2nd-Tap 5-Stage 3D Page-Turning Overlay (clicking side screen smoothly returns book to shelf!) */}
       <BookOpenOverlay
         book={openingBookId ? books.find((b) => b.id === openingBookId) ?? null : null}
         notes={openingBookId ? getNotesForBook(openingBookId) : []}
@@ -966,70 +1089,37 @@ export default function ShelfWebScreen() {
         onRequestLogin={() => void handleRequestLogin()}
       />
 
-      {/* Guest-only "How It Works" Modal */}
-      <Modal
-        visible={guestTourOpen}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setGuestTourOpen(false)}
-      >
-        <View
-          className="flex-1 items-center justify-center px-5"
-          style={{ backgroundColor: 'rgba(23, 39, 38, 0.54)' }}
-        >
-          <View className="w-full max-w-[540px] bg-surface border border-line rounded-2xl p-6 gap-4">
-            <View className="self-start px-2.5 py-1 rounded-full" style={{ backgroundColor: '#DEAD55' }}>
-              <Text className="font-mono-bold text-[10px] text-ink uppercase">
-                Guest Mode · How It Works
-              </Text>
-            </View>
-            <Text className="font-headline text-[26px] leading-[32px] text-ink">
-              Explore Theia with classic books
-            </Text>
-            <Text className="font-body text-body-sm text-ink-2 leading-[20px]">
-              We stocked your shelf with active and finished classics plus sample thoughts so you can try everything right away:
-            </Text>
-            <View className="gap-2.5">
-              <View className="bg-background border border-line rounded-xl p-3.5 gap-1">
-                <Text className="font-label text-label-md text-ink">
-                  1. Click any classic book on the 3D shelf
-                </Text>
-                <Text className="font-body text-body-sm text-ink-2">
-                  Active books turn straight to your current chapter (anti-spoiler locked); Finished classics turn to the final page with Reread mode.
-                </Text>
-              </View>
-              <View className="bg-background border border-line rounded-xl p-3.5 gap-1">
-                <Text className="font-label text-label-md text-ink">
-                  2. Log thoughts with Classic Mic or try Post / Draft
-                </Text>
-                <Text className="font-body text-body-sm text-ink-2">
-                  Open any Finished classic to generate a grounded review post from the sample thoughts, or tap Talk to log a new thought.
-                </Text>
-              </View>
-              <View className="bg-background border border-line rounded-xl p-3.5 gap-1">
-                <Text className="font-label text-label-md text-ink">
-                  3. Sign in for Live Voice &amp; your own books
-                </Text>
-                <Text className="font-body text-body-sm text-ink-2">
-                  Adding/removing books and Live Voice calls require a free account.
-                </Text>
-              </View>
-            </View>
-            <View className="flex-row justify-end gap-2 pt-2">
-              <Pressable
-                onPress={() => setGuestTourOpen(false)}
-                className="px-5 py-2.5 rounded-xl bg-primary"
-              >
-                <Text className="font-label text-label-md text-on-primary">
-                  Start Exploring →
-                </Text>
-              </Pressable>
-            </View>
-          </View>
-        </View>
-      </Modal>
+      <PostCompletionRecModal
+        visible={Boolean(completedModalBook)}
+        completedBook={completedModalBook}
+        onClose={() => setCompletedModalBook(null)}
+        onStartRecommendedBook={handleStartRecommendedBook}
+        onDraftReview={(book) => {
+          setActiveBookId(book.id);
+          router.push(`/stage/${book.id}`);
+        }}
+      />
 
-      {/* Add a New Book Modal (Signed-in users only) */}
+      <RecommendedBookDetailModal
+        book={selectedRecBook}
+        visible={Boolean(selectedRecBook)}
+        isAdding={selectedRecBook ? addingRecId === selectedRecBook.id : false}
+        isAdded={selectedRecBook ? Boolean(addedRecIds[selectedRecBook.id]) : false}
+        onClose={() => setSelectedRecBook(null)}
+        onStartReading={handleStartRecommendedBook}
+      />
+
+      <ConfirmDeleteModal
+        visible={Boolean(bookPendingDelete)}
+        title={bookPendingDelete ? `Delete “${bookPendingDelete.title}”?` : 'Delete book?'}
+        subtitle="Removes this book, its saved notes, and any drafts."
+        confirmLabel="Delete"
+        busy={deletingBook}
+        onCancel={() => setBookPendingDelete(null)}
+        onConfirm={() => void handleConfirmDeleteBook()}
+      />
+
+      {/* Add Book Modal (Signed-in users only) */}
       <Modal
         visible={newBookOpen && !isGuest}
         transparent
@@ -1038,28 +1128,32 @@ export default function ShelfWebScreen() {
       >
         <View
           className="flex-1 items-center justify-center px-5"
-          style={{ backgroundColor: 'rgba(23, 39, 38, 0.54)' }}
+          style={{ backgroundColor: 'rgba(23, 39, 38, 0.45)' }}
         >
           <Pressable
             className="absolute inset-0"
             onPress={() => setNewBookOpen(false)}
+            accessibilityLabel="Close modal"
           />
-          <View className="w-full max-w-[460px] bg-surface border border-line rounded-2xl p-6 gap-4">
+          <View className="w-full max-w-[440px] bg-surface border border-line rounded-2xl p-6 gap-4">
             <View className="flex-row items-center justify-between">
-              <Text className="font-headline text-headline-sm text-ink">
+              <Text
+                className="text-ink"
+                style={{ fontFamily: 'Fraunces_500Medium', fontSize: 22 }}
+              >
                 Add a New Book
               </Text>
               <Pressable
                 onPress={() => setNewBookOpen(false)}
-                accessibilityLabel="Close Add Book modal"
-                className="w-8 h-8 rounded-full bg-background border border-line items-center justify-center"
+                accessibilityLabel="Close"
+                className="study-focusable w-8 h-8 rounded-full bg-background border border-line items-center justify-center"
               >
                 <X size={16} color="#172726" />
               </Pressable>
             </View>
 
             <View className="gap-1.5">
-              <Text className="font-mono-bold text-[10px] tracking-[0.8px] text-muted uppercase">
+              <Text className="font-mono-bold text-[10px] text-muted uppercase">
                 Book Title
               </Text>
               <TextInput
@@ -1067,25 +1161,26 @@ export default function ShelfWebScreen() {
                 onChangeText={setNewBookTitle}
                 placeholder="e.g. Piranesi"
                 placeholderTextColor="#757069"
-                className="font-body text-body-md text-ink bg-background border border-line rounded-xl px-3.5 py-2.5"
+                autoFocus
+                className="bg-background border border-line rounded-xl px-3.5 py-2.5 font-body text-body-md text-ink"
               />
             </View>
 
             <View className="flex-row gap-3">
               <View className="flex-1 gap-1.5">
-                <Text className="font-mono-bold text-[10px] tracking-[0.8px] text-muted uppercase">
-                  Author (Optional)
+                <Text className="font-mono-bold text-[10px] text-muted uppercase">
+                  Author
                 </Text>
                 <TextInput
                   value={newBookAuthor}
                   onChangeText={setNewBookAuthor}
-                  placeholder="e.g. Susanna Clarke"
+                  placeholder="Optional"
                   placeholderTextColor="#757069"
-                  className="font-body text-body-md text-ink bg-background border border-line rounded-xl px-3.5 py-2.5"
+                  className="bg-background border border-line rounded-xl px-3.5 py-2.5 font-body text-body-md text-ink"
                 />
               </View>
-              <View style={{ width: 100 }} className="gap-1.5">
-                <Text className="font-mono-bold text-[10px] tracking-[0.8px] text-muted uppercase">
+              <View style={{ width: 96 }} className="gap-1.5">
+                <Text className="font-mono-bold text-[10px] text-muted uppercase">
                   Chapter
                 </Text>
                 <TextInput
@@ -1094,51 +1189,42 @@ export default function ShelfWebScreen() {
                   keyboardType="number-pad"
                   placeholder="1"
                   placeholderTextColor="#757069"
-                  className="font-body text-body-md text-ink bg-background border border-line rounded-xl px-3.5 py-2.5"
+                  className="bg-background border border-line rounded-xl px-3.5 py-2.5 font-body text-body-md text-ink"
                 />
               </View>
             </View>
 
             {createBookError && (
-              <View className="bg-terracotta-soft border border-terracotta/30 rounded-xl px-3.5 py-2.5">
+              <View className="bg-terracotta-soft rounded-xl px-3.5 py-2.5">
                 <Text className="font-body text-body-sm text-on-terracotta-soft">
                   {createBookError}
                 </Text>
               </View>
             )}
 
-            <View className="flex-row justify-end gap-2 pt-1">
-              <Pressable
-                onPress={() => setNewBookOpen(false)}
-                className="px-4 py-2.5 rounded-xl bg-surface-2 border border-line"
-              >
-                <Text className="font-label text-label-sm text-ink">Cancel</Text>
-              </Pressable>
-              <Pressable
-                onPress={() => void handleCreateBook()}
-                disabled={creatingBook || !newBookTitle.trim()}
-                className={`px-5 py-2.5 rounded-xl flex-row items-center gap-2 ${
-                  newBookTitle.trim() ? 'bg-primary' : 'bg-line'
-                }`}
-              >
-                {creatingBook ? (
-                  <ActivityIndicator size="small" color="#FFFCF6" />
-                ) : (
-                  <Text
-                    className={`font-label text-label-sm ${
-                      newBookTitle.trim() ? 'text-on-primary' : 'text-muted'
-                    }`}
-                  >
-                    Add to Shelf
-                  </Text>
-                )}
-              </Pressable>
-            </View>
+            <Pressable
+              onPress={() => void handleCreateBook()}
+              disabled={creatingBook || !newBookTitle.trim()}
+              className={`study-focusable py-3.5 rounded-xl items-center ${
+                newBookTitle.trim() ? 'bg-primary' : 'bg-line'
+              }`}
+            >
+              {creatingBook ? (
+                <ActivityIndicator color="#FFFCF6" />
+              ) : (
+                <Text
+                  className={`font-label text-label-md ${
+                    newBookTitle.trim() ? 'text-on-primary' : 'text-muted'
+                  }`}
+                >
+                  Add to Shelf
+                </Text>
+              )}
+            </Pressable>
           </View>
         </View>
       </Modal>
 
-      {/* Guest Login Required Prompt (for Add/Delete Book) */}
       <Modal
         visible={Boolean(guestAuthPrompt)}
         transparent
@@ -1147,30 +1233,30 @@ export default function ShelfWebScreen() {
       >
         <View
           className="flex-1 items-center justify-center px-5"
-          style={{ backgroundColor: 'rgba(23, 39, 38, 0.54)' }}
+          style={{ backgroundColor: 'rgba(23, 39, 38, 0.45)' }}
         >
-          <View className="w-full max-w-[420px] bg-surface border border-line rounded-2xl p-6 gap-4">
+          <View className="w-full max-w-[400px] bg-surface border border-line rounded-xl p-6 gap-4">
             <View className="flex-row items-center gap-2">
-              <Lock size={16} color="#B84E1E" />
+              <Lock size={15} color="#B84E1E" />
               <Text className="font-headline text-headline-sm text-ink">
                 Sign in required
               </Text>
             </View>
-            <Text className="font-body text-body-md text-ink-2">
+            <Text className="font-body text-body-sm text-ink-2">
               {guestAuthPrompt}
             </Text>
             <View className="flex-row justify-end gap-2 pt-1">
               <Pressable
                 onPress={() => setGuestAuthPrompt(null)}
-                className="px-4 py-2 rounded-lg bg-surface-2 border border-line"
+                className="px-4 py-2 rounded-md bg-surface-2 border border-line"
               >
-                <Text className="font-label text-label-sm text-ink">Keep Exploring</Text>
+                <Text className="font-label text-label-sm text-ink">Cancel</Text>
               </Pressable>
               <Pressable
                 onPress={() => void handleRequestLogin()}
-                className="px-4 py-2 rounded-lg bg-primary"
+                className="px-4 py-2 rounded-md bg-primary"
               >
-                <Text className="font-label text-label-sm text-on-primary">Sign In / Sign Up</Text>
+                <Text className="font-label text-label-sm text-on-primary">Sign In</Text>
               </Pressable>
             </View>
           </View>

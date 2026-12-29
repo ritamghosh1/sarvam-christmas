@@ -84,6 +84,70 @@ import {
 
 const GENRES_STORAGE_KEY = 'theia_preferred_genres';
 const ONBOARDING_STORAGE_KEY = 'theia_needs_onboarding';
+const LIBRARY_CACHE_KEY = 'theia_library_cache_v1';
+const RECS_CACHE_KEY = 'theia_recs_cache_v1';
+
+interface CachedLibrarySnapshot {
+  email: string;
+  updatedAt: number;
+  profile: UserProfile | null;
+  books: Book[];
+  notes: BookMemoryNote[];
+  traits: UserMemoryTrait[];
+  drafts: DraftVersion[];
+}
+
+interface CachedRecEntry {
+  items: RecommendedBook[];
+  basisSubtitle: string;
+  source: 'sarvam_ai' | 'fallback';
+  cachedAt: number;
+}
+
+async function readLibraryCache(email: string | null): Promise<CachedLibrarySnapshot | null> {
+  if (!email) return null;
+  const raw = await readLocalValue(LIBRARY_CACHE_KEY);
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as CachedLibrarySnapshot;
+    if (
+      parsed &&
+      parsed.email === email &&
+      Array.isArray(parsed.books) &&
+      Array.isArray(parsed.notes)
+    ) {
+      return parsed;
+    }
+  } catch {
+    // Ignore malformed cache
+  }
+  return null;
+}
+
+async function writeLibraryCache(snapshot: CachedLibrarySnapshot): Promise<void> {
+  await writeLocalValue(LIBRARY_CACHE_KEY, JSON.stringify(snapshot));
+}
+
+async function readRecsCacheMap(): Promise<Record<string, CachedRecEntry>> {
+  const raw = await readLocalValue(RECS_CACHE_KEY);
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, CachedRecEntry>) : {};
+  } catch {
+    return {};
+  }
+}
+
+async function writeRecsCacheEntry(key: string, entry: CachedRecEntry): Promise<void> {
+  const map = await readRecsCacheMap();
+  map[key] = entry;
+  await writeLocalValue(RECS_CACHE_KEY, JSON.stringify(map));
+}
+
+async function clearRecsCache(): Promise<void> {
+  await removeLocalValue(RECS_CACHE_KEY);
+}
 
 async function readLocalValue(key: string): Promise<string | null> {
   if (Platform.OS === 'web') {
@@ -297,6 +361,7 @@ export function TheiaStoreProvider({ children }: { children: React.ReactNode }) 
   const setPreferredGenres = useCallback((genres: string[]) => {
     setPreferredGenresState(genres);
     void writeLocalValue(GENRES_STORAGE_KEY, JSON.stringify(genres));
+    void clearRecsCache();
   }, []);
 
   const completeOnboarding = useCallback(() => {
@@ -406,9 +471,30 @@ export function TheiaStoreProvider({ children }: { children: React.ReactNode }) 
         if (savedToken && active) {
           setToken(savedToken);
           setUserEmail(savedEmail);
-          await hydrateWithToken(savedToken).catch(() => {
-            // Keep error banner visible; user can retry or sign out
-          });
+          // Instant hydration from browser localStorage cache — avoids repeated /v1/bootstrap calls
+          const cached = await readLibraryCache(savedEmail);
+          if (cached && active && cached.books.length > 0) {
+            setBooks(cached.books);
+            setNotes(cached.notes);
+            setTraits(cached.traits ?? []);
+            setDrafts(cached.drafts ?? []);
+            if (cached.profile) setProfile(cached.profile);
+            const latestReading = [...cached.books]
+              .filter((b) => b.status === 'reading')
+              .sort((a, b) => {
+                const ta = a.updatedAt ? new Date(a.updatedAt).getTime() : 0;
+                const tb = b.updatedAt ? new Date(b.updatedAt).getTime() : 0;
+                return tb - ta;
+              })[0];
+            setActiveBookId(latestReading?.id ?? cached.books[0]?.id ?? null);
+            void fetchTrackerMeApi(savedToken)
+              .then((res) => setTracker(mapTrackerSummary(res)))
+              .catch(() => {});
+          } else {
+            await hydrateWithToken(savedToken).catch(() => {
+              // Keep error banner visible; user can retry or sign out
+            });
+          }
         }
       } finally {
         if (active) setAuthReady(true);
@@ -496,6 +582,8 @@ export function TheiaStoreProvider({ children }: { children: React.ReactNode }) 
       clearSessionToken(),
       removeLocalValue(GENRES_STORAGE_KEY),
       removeLocalValue(ONBOARDING_STORAGE_KEY),
+      removeLocalValue(LIBRARY_CACHE_KEY),
+      removeLocalValue(RECS_CACHE_KEY),
     ]);
     setToken(null);
     setIsGuest(false);
@@ -856,6 +944,9 @@ export function TheiaStoreProvider({ children }: { children: React.ReactNode }) 
       }
       const authToken = requireToken();
       const updated = await patchBookApi(authToken, bookId, patch);
+      if (patch.status === 'finished') {
+        void clearRecsCache();
+      }
       setBooks((prev) => {
         const mapped = mapBook(updated);
         const count = notes.filter(
@@ -1153,11 +1244,37 @@ export function TheiaStoreProvider({ children }: { children: React.ReactNode }) 
     [isGuest, books, notes, requireToken]
   );
 
+  // Keep active Shelf & Wall books mirrored into browser localStorage (non-guest only)
+  useEffect(() => {
+    if (isGuest || !token || !userEmail || books.length === 0) return;
+    void writeLibraryCache({
+      email: userEmail,
+      updatedAt: Date.now(),
+      profile,
+      books,
+      notes,
+      traits,
+      drafts,
+    });
+  }, [isGuest, token, userEmail, profile, books, notes, traits, drafts]);
+
   const fetchOnboardingRecommendations = useCallback(
     async (genres: string[], limit = 6) => {
+      const sortedGenres = [...genres].sort().join(',');
+      const cacheKey = `onb:${userEmail ?? 'guest'}:${sortedGenres}:${limit}`;
+      const cacheMap = await readRecsCacheMap();
+      const cached = cacheMap[cacheKey];
+      if (cached && Array.isArray(cached.items) && cached.items.length > 0) {
+        return {
+          items: cached.items,
+          basisSubtitle: cached.basisSubtitle,
+          source: cached.source,
+        };
+      }
+
       const existingTitles = books.map((b) => b.title);
       if (!token) {
-        return {
+        const result = {
           items: getOnboardingRecommendations(genres, existingTitles, limit),
           basisSubtitle:
             genres.length > 0
@@ -1165,6 +1282,8 @@ export function TheiaStoreProvider({ children }: { children: React.ReactNode }) 
               : 'Opening picks for your shelf',
           source: 'fallback' as const,
         };
+        void writeRecsCacheEntry(cacheKey, { ...result, cachedAt: Date.now() });
+        return result;
       }
       try {
         const res = await fetchOnboardingRecommendationsApi(token, genres, limit);
@@ -1182,13 +1301,15 @@ export function TheiaStoreProvider({ children }: { children: React.ReactNode }) 
         if (mapped.length === 0) {
           throw new Error('Empty recommendation list');
         }
-        return {
+        const result = {
           items: mapped,
           basisSubtitle: res.basis_subtitle,
           source: res.source,
         };
+        void writeRecsCacheEntry(cacheKey, { ...result, cachedAt: Date.now() });
+        return result;
       } catch {
-        return {
+        const result = {
           items: getOnboardingRecommendations(genres, existingTitles, limit),
           basisSubtitle:
             genres.length > 0
@@ -1196,9 +1317,10 @@ export function TheiaStoreProvider({ children }: { children: React.ReactNode }) 
               : 'Opening picks for your shelf',
           source: 'fallback' as const,
         };
+        return result;
       }
     },
-    [token, books]
+    [token, userEmail, books]
   );
 
   const fetchNextRecommendations = useCallback(
@@ -1212,6 +1334,24 @@ export function TheiaStoreProvider({ children }: { children: React.ReactNode }) 
       const limit = params.limit ?? 4;
       const genres = params.genres ?? preferredGenres;
       const existingTitles = books.map((b) => b.title);
+      const finishedIds = books
+        .filter((b) => b.status === 'finished')
+        .map((b) => b.id)
+        .sort()
+        .join(',');
+      const sortedGenres = [...genres].sort().join(',');
+      const cacheKey = `next:${userEmail ?? 'guest'}:${finishedIds}:${sortedGenres}:${limit}`;
+
+      const cacheMap = await readRecsCacheMap();
+      const cached = cacheMap[cacheKey];
+      if (cached && Array.isArray(cached.items) && cached.items.length > 0) {
+        return {
+          items: cached.items,
+          basisSubtitle: cached.basisSubtitle,
+          source: cached.source,
+        };
+      }
+
       const completed =
         params.completedBook ??
         books.find((b) => b.status === 'finished') ??
@@ -1221,13 +1361,15 @@ export function TheiaStoreProvider({ children }: { children: React.ReactNode }) 
         const items = completed
           ? getPostCompletionRecommendations(completed, genres, existingTitles, limit)
           : getOnboardingRecommendations(genres, existingTitles, limit);
-        return {
+        const result = {
           items,
           basisSubtitle: completed
             ? `Because you finished ${completed.shortTitle ?? completed.title}`
             : 'Picked for your reading taste',
           source: 'fallback' as const,
         };
+        void writeRecsCacheEntry(cacheKey, { ...result, cachedAt: Date.now() });
+        return result;
       }
       try {
         const res = await fetchNextRecommendationsApi(token, {
@@ -1249,11 +1391,13 @@ export function TheiaStoreProvider({ children }: { children: React.ReactNode }) 
         if (mapped.length === 0) {
           throw new Error('Empty recommendation list');
         }
-        return {
+        const result = {
           items: mapped,
           basisSubtitle: res.basis_subtitle,
           source: res.source,
         };
+        void writeRecsCacheEntry(cacheKey, { ...result, cachedAt: Date.now() });
+        return result;
       } catch {
         const items = completed
           ? getPostCompletionRecommendations(completed, genres, existingTitles, limit)
@@ -1267,7 +1411,7 @@ export function TheiaStoreProvider({ children }: { children: React.ReactNode }) 
         };
       }
     },
-    [token, books, preferredGenres]
+    [token, userEmail, books, preferredGenres]
   );
 
   const removeTrait = useCallback(
@@ -1301,11 +1445,15 @@ export function TheiaStoreProvider({ children }: { children: React.ReactNode }) 
       const prevDrafts = drafts;
       const prevRecaps = recaps;
       const prevActiveBookId = activeBookId;
+      const deletedBook = books.find((b) => b.id === bookId);
 
       const remainingBooks = books.filter((b) => b.id !== bookId);
       setBooks(remainingBooks);
       setNotes((prev) => prev.filter((n) => n.bookId !== bookId));
       setDrafts((prev) => prev.filter((d) => d.bookId !== bookId));
+      if (deletedBook?.status === 'finished') {
+        void clearRecsCache();
+      }
       setRecaps((prev) => {
         if (!(bookId in prev)) return prev;
         const copy = { ...prev };

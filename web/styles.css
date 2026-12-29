@@ -727,228 +727,438 @@ textarea:focus-visible {
 }
 
 /* ---------------------------------------------------------------------------
-   Web-only 3D Bookshelf (/shelf route — mobile/app/shelf.web.tsx)
-   Light-mode archival paper aesthetic: zero dark mode, zero gradients, zero orbs.
+   Theia Study Room — Photorealistic Architectural Reading Room & Bookshelf
+   Real Kinfolk-style photograph backdrop (study-room-bg.jpg) + tactile spines
+   aligned 100% flush onto the oak shelf surface. Zero cartoon CSS props.
    --------------------------------------------------------------------------- */
 .shelf3d-paper {
   background-color: #FAF4EB;
-  background-image: radial-gradient(rgba(23, 39, 38, 0.026) 1px, transparent 0);
-  background-size: 16px 16px;
+  background-image: radial-gradient(rgba(23, 39, 38, 0.022) 1px, transparent 0);
+  background-size: 18px 18px;
 }
 
-.shelf3d-headline {
-  font-family: "Inter", "Helvetica Neue", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  letter-spacing: -0.042em;
-  font-weight: 450;
+.study-root {
+  position: relative;
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background-color: #ECE4D6;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
-/* Inline miniature active book cover inside the display headline — aligned to text line */
-.shelf3d-inline-book {
-  display: inline-flex;
+.study-photo-frame {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+/* Soft warm archival cream wash ONLY for Wall / Memory gallery modes */
+.study-wall-backdrop {
+  position: absolute;
+  inset: 0;
+  background-color: #FAF4EB;
+  background-image: radial-gradient(rgba(23, 39, 38, 0.022) 1px, transparent 0);
+  background-size: 18px 18px;
+  z-index: 12;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 360ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.study-wall-backdrop.is-active {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* ---------- Minimal Transparent Top Masthead ---------- */
+.study-masthead {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 60;
+  padding: 18px 34px;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  background-color: transparent;
+}
+
+.study-nav-link {
+  cursor: pointer;
+  transition: color 180ms ease, opacity 180ms ease;
+}
+.study-nav-link:focus-visible,
+.study-focusable:focus-visible {
+  outline: 2px solid #005552;
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+/* ---------- SHELF VIEW: Upper Cream Wall Projection (Placard + Cover + Recap Player) ---------- */
+.study-gallery-stage {
+  position: absolute;
+  top: 9%;
+  bottom: 39%;
+  left: 11%;
+  right: 9%;
+  z-index: 24;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 28px;
+  pointer-events: none;
+}
+
+.study-placard-col {
+  flex: 1;
+  max-width: 340px;
+  pointer-events: auto;
+  animation: theia-fade-up 380ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.study-cover-col {
+  position: relative;
+  display: flex;
   align-items: center;
   justify-content: center;
-  width: 0.72em;
-  height: 0.94em;
-  vertical-align: -0.06em;
-  margin: 0 0.14em;
-  border-radius: 3px;
-  overflow: hidden;
-  position: relative;
-  transform: translateY(-0.04em);
-  box-shadow:
-    0 6px 14px rgba(23, 39, 38, 0.16),
-    0 1px 3px rgba(23, 39, 38, 0.10),
-    inset 2px 0 0 rgba(255, 255, 255, 0.18);
-  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.28s ease;
-}
-.shelf3d-inline-book:hover {
-  transform: translateY(-0.1em) rotate(-4deg) scale(1.06);
-  box-shadow: 0 10px 20px rgba(23, 39, 38, 0.22);
-}
-
-.shelf3d-viewport {
+  pointer-events: auto;
   perspective: 1400px;
-  perspective-origin: 50% 44%;
-  width: 100%;
 }
 
-.shelf3d-row {
+.study-projected-book {
+  position: relative;
+  width: 226px;
+  height: 312px;
+  cursor: pointer;
+  transform-style: preserve-3d;
+  animation: studyCoverArrive 540ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  transition: transform 360ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.study-projected-book:hover {
+  transform: translateY(-6px) rotateY(-4deg);
+}
+@keyframes studyCoverArrive {
+  0% {
+    opacity: 0;
+    transform: translateY(28px) scale(0.94) rotateY(8deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1) rotateY(0deg);
+  }
+}
+
+.study-projected-pages {
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  right: -13px;
+  width: 17px;
+  border-radius: 0 4px 4px 0;
+  background: repeating-linear-gradient(
+    90deg,
+    #FAF5EC 0px,
+    #FAF5EC 1.5px,
+    #DDD4C4 1.5px,
+    #DDD4C4 3px
+  );
+  border-top: 1px solid rgba(23, 39, 38, 0.14);
+  border-right: 1px solid rgba(23, 39, 38, 0.18);
+  border-bottom: 1px solid rgba(23, 39, 38, 0.14);
+  box-shadow: 10px 18px 34px rgba(23, 39, 38, 0.18);
+}
+
+.study-projected-cover {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 2px 6px 6px 2px;
+  overflow: hidden;
+  box-shadow:
+    inset 4px 0 0 rgba(255, 255, 255, 0.24),
+    inset 11px 0 0 rgba(0, 0, 0, 0.12),
+    0 2px 6px rgba(23, 39, 38, 0.10),
+    18px 30px 54px rgba(23, 39, 38, 0.24),
+    6px 12px 20px rgba(23, 39, 38, 0.12);
+}
+.study-projected-cover::after {
+  content: "";
+  position: absolute;
+  left: 13px;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: rgba(255, 255, 255, 0.28);
+  box-shadow: 1px 0 0 rgba(0, 0, 0, 0.24);
+  pointer-events: none;
+}
+
+.study-projected-sheen {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    125deg,
+    rgba(255, 255, 255, 0.18) 0%,
+    rgba(255, 255, 255, 0.02) 34%,
+    transparent 55%,
+    rgba(0, 0, 0, 0.05) 100%
+  );
+}
+
+/* Bigger, Richly Decorated Frosted Audio Recap Player on the Right */
+.study-recap-col {
+  flex: 1;
+  max-width: 312px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  pointer-events: auto;
+  animation: theia-fade-up 440ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.study-recap-card {
+  width: 100%;
+  max-width: 304px;
+  background-color: rgba(255, 253, 249, 0.88);
+  border: 1px solid rgba(223, 217, 208, 0.95);
+  border-radius: 16px;
+  padding: 16px;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow:
+    0 20px 44px rgba(23, 39, 38, 0.11),
+    0 4px 12px rgba(23, 39, 38, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+@keyframes recapEqPulse {
+  0%, 100% { transform: scaleY(0.32); }
+  50% { transform: scaleY(1); }
+}
+.study-eq-bar {
+  width: 3px;
+  border-radius: 999px;
+  background-color: #005552;
+  transform-origin: bottom center;
+  animation: recapEqPulse 1.6s ease-in-out infinite;
+}
+
+/* ---------- Standing Hardcover Spines Seated 100% FLUSH on the Real Oak Shelf ---------- */
+/* Coordinate-matched to study-room-bg.jpg: shelf top = 64.9% from top -> bottom: 35.1%, span 25.8%..64.5% */
+.study-shelf-books {
+  position: absolute;
+  left: 25.8%;
+  right: 35.5%;
+  bottom: 35.1%;
+  z-index: 26;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  pointer-events: none;
+}
+
+.study-filter-floating {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 14px;
+  padding-left: 4px;
+  margin-bottom: 6px;
+  pointer-events: auto;
+}
+
+.study-spines-row {
   display: flex;
   flex-direction: row;
   flex-wrap: nowrap;
   align-items: flex-end;
-  justify-content: center;
-  gap: 10px;
-  padding: 58px 24px 0 24px;
-  transform-style: preserve-3d;
-  min-height: 312px;
-  overflow: visible;
+  justify-content: flex-start;
+  gap: 2px;
+  padding: 0 4px;
+  margin: 0;
+  overflow-x: auto;
+  overflow-y: visible;
+  scrollbar-width: none;
+  pointer-events: auto;
+}
+.study-spines-row::-webkit-scrollbar {
+  display: none;
 }
 
-.shelf3d-slot {
+/* Grounded contact shadow directly at base of books meeting oak plank */
+.study-spine-slot {
   position: relative;
-  height: 236px;
-  perspective: 1400px;
-  perspective-origin: 50% 44%;
-  transform-style: preserve-3d;
-  cursor: pointer;
   flex-shrink: 0;
+  align-self: flex-end;
+  cursor: pointer;
+  border-radius: 2px 2px 0 0;
+  margin-bottom: 0;
+  padding-bottom: 0;
   transition:
-    width 0.48s cubic-bezier(0.22, 1, 0.36, 1),
-    margin 0.48s cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 0.28s ease;
-}
-
-.shelf3d-body {
-  position: relative;
-  width: 156px;
-  height: 236px;
-  transform-style: preserve-3d;
-  transform-origin: center bottom;
-  transition: transform 0.56s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-/* Resting on shelf: spine faces the viewer */
-.shelf3d-slot.shelf3d-resting {
-  width: 44px;
-}
-.shelf3d-slot.shelf3d-resting .shelf3d-body {
-  transform: translateX(-56px) translateZ(0px) rotateY(86deg);
-}
-.shelf3d-slot.shelf3d-resting:hover .shelf3d-body {
-  transform: translateX(-46px) translateZ(46px) translateY(-10px) rotateY(64deg);
-}
-
-/* Pulled out from shelf: front cover pivots forward */
-.shelf3d-slot.shelf3d-pulled {
-  width: 176px;
-  margin: 0 18px;
-  z-index: 25;
-}
-.shelf3d-slot.shelf3d-pulled .shelf3d-body {
-  transform: translateX(10px) translateZ(72px) translateY(-22px) rotateY(-8deg);
-}
-.shelf3d-slot.shelf3d-pulled:hover .shelf3d-body {
-  transform: translateX(10px) translateZ(84px) translateY(-28px) rotateY(-2deg);
-}
-
-.shelf3d-face {
-  position: absolute;
-  top: 0;
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-}
-
-.shelf3d-front {
-  left: 0;
-  width: 156px;
-  height: 100%;
-  border-radius: 1px 4px 4px 1px;
-  overflow: hidden;
-  transform: translateZ(20px);
+    filter 220ms ease,
+    box-shadow 260ms cubic-bezier(0.22, 1, 0.36, 1);
   box-shadow:
-    inset 3px 0 0 rgba(255, 255, 255, 0.18),
-    inset 8px 0 0 rgba(0, 0, 0, 0.08),
-    12px 22px 34px rgba(23, 39, 38, 0.20);
+    inset 3px 0 5px rgba(255, 255, 255, 0.24),
+    inset -4px 0 7px rgba(0, 0, 0, 0.26),
+    inset 0 2px 0 rgba(255, 255, 255, 0.22),
+    2px 0 5px rgba(23, 39, 38, 0.16);
 }
-.shelf3d-front::after {
+
+.study-spine-slot::before {
   content: "";
   position: absolute;
-  left: 10px;
-  top: 0;
-  bottom: 0;
-  width: 1px;
-  background: rgba(255, 255, 255, 0.22);
-  box-shadow: 1px 0 0 rgba(0, 0, 0, 0.22);
+  inset: 0;
+  border-radius: inherit;
   pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.22) 0%,
+    rgba(255, 255, 255, 0.03) 26%,
+    rgba(0, 0, 0, 0) 56%,
+    rgba(0, 0, 0, 0.16) 88%,
+    rgba(0, 0, 0, 0.28) 100%
+  );
 }
 
-.shelf3d-spine {
-  left: 0;
-  width: 40px;
-  height: 100%;
-  margin-left: -20px;
-  border-radius: 2px;
-  transform: rotateY(-90deg);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: space-between;
-  padding: 12px 0;
-  overflow: hidden;
+/* Selected/active book stays 100% FLUSH on the shelf (never floats above plank!), marked with subtle brass top cap */
+.study-spine-slot.is-pulled {
   box-shadow:
-    inset -2px 0 0 rgba(0, 0, 0, 0.18),
-    inset 2px 0 0 rgba(255, 255, 255, 0.16);
+    inset 3px 0 5px rgba(255, 255, 255, 0.28),
+    inset -4px 0 7px rgba(0, 0, 0, 0.24),
+    inset 0 3px 0 #DEAD55,
+    0 0 0 1px rgba(222, 173, 85, 0.72),
+    3px 0 10px rgba(23, 39, 38, 0.22);
+}
+
+.study-spine-slot:hover {
+  filter: brightness(1.06);
 }
 
 .shelf3d-spine-title {
   writing-mode: vertical-rl;
   transform: rotate(180deg);
   font-family: "Fraunces_500Medium", "Iowan Old Style", Georgia, serif;
-  font-size: 12px;
+  font-size: 10.5px;
   line-height: 1;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-height: 148px;
+  max-height: 108px;
+  letter-spacing: 0.01em;
 }
 
-.shelf3d-pages {
-  right: 0;
-  width: 40px;
-  height: calc(100% - 6px);
-  top: 3px;
-  margin-right: -20px;
-  transform: rotateY(90deg);
-  background: repeating-linear-gradient(
-    to right,
-    #F4EFE5 0px,
-    #F4EFE5 1.5px,
-    #DDD5C6 1.5px,
-    #DDD5C6 3px
-  );
-  border-top: 1px solid rgba(0, 0, 0, 0.12);
-  border-bottom: 1px solid rgba(0, 0, 0, 0.12);
+/* Compact Next Reads Strip resting cleanly along the lower-right floor zone */
+.study-nextreads-strip {
+  position: absolute;
+  left: 36%;
+  right: 4%;
+  bottom: 24px;
+  z-index: 28;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
 }
 
-.shelf3d-plank-top {
-  height: 10px;
-  background-color: #E8E0D1;
-  border-top: 1px solid #CFC5B2;
-  margin: 0 8px;
-  transform: perspective(600px) rotateX(55deg);
-  transform-origin: bottom center;
+.study-frosted-sheet {
+  background-color: rgba(255, 253, 249, 0.88);
+  border: 1px solid rgba(223, 217, 208, 0.92);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 12px 30px rgba(23, 39, 38, 0.10);
 }
 
-.shelf3d-plank-front {
-  height: 16px;
-  background-color: #D8CEBC;
-  border-top: 1px solid #BFB49F;
-  border-bottom: 1px solid #ABA08B;
-  border-radius: 1px 1px 3px 3px;
-  margin: 0 4px;
-  box-shadow: 0 18px 28px rgba(23, 39, 38, 0.14), 0 4px 6px rgba(23, 39, 38, 0.08);
-}
-
-.shelf3d-folio-enter {
-  animation: theia-fade-up 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+/* ---------- Responsive Breakpoints ---------- */
+@media (max-width: 1099px) {
+  .study-gallery-stage {
+    left: 5%;
+    right: 5%;
+    top: 10%;
+    bottom: 40%;
+  }
+  .study-recap-col {
+    display: none !important;
+  }
+  .study-projected-book {
+    width: 196px;
+    height: 272px;
+  }
+  .study-shelf-books {
+    left: 16%;
+    right: 26%;
+    bottom: 35.1%;
+  }
+  .study-nextreads-strip {
+    left: 28%;
+    right: 3%;
+  }
 }
 
 @media (max-width: 720px) {
-  .shelf3d-row {
-    justify-content: flex-start;
-    padding-top: 68px;
-    padding-left: 16px;
-    padding-right: 16px;
-    overflow-x: auto;
+  .study-root {
+    height: auto;
+    min-height: 100vh;
+    overflow-y: auto;
+    overflow-x: hidden;
+    background-color: #FAF4EB;
+  }
+  .study-photo-frame {
+    height: auto;
+    min-height: 100vh;
+    overflow: visible;
+  }
+  .study-masthead {
+    position: relative;
+    border-bottom: 1px solid #DFD9D0;
+    padding: 14px 16px;
+    flex-wrap: wrap;
+    gap: 10px;
+    background-color: #FAF4EB;
+  }
+  .study-gallery-stage {
+    position: relative;
+    top: auto;
+    bottom: auto;
+    left: auto;
+    right: auto;
+    flex-direction: column-reverse;
+    padding: 20px 16px 12px 16px;
+    gap: 20px;
+  }
+  .study-placard-col {
+    max-width: 100%;
+  }
+  .study-shelf-books {
+    position: relative;
+    left: 0;
+    right: 0;
+    bottom: auto;
+    padding: 16px 16px 0 16px;
+  }
+  .study-nextreads-strip {
+    position: relative;
+    left: auto;
+    right: auto;
+    bottom: auto;
+    padding: 18px 16px 36px 16px;
+    flex-direction: column;
+    align-items: stretch;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .shelf3d-slot,
-  .shelf3d-body,
-  .shelf3d-inline-book,
-  .shelf3d-folio-enter,
+  .study-wall-backdrop,
+  .study-projected-book,
+  .study-spine-slot,
+  .study-eq-bar,
+  .study-placard-col,
+  .study-recap-col,
   .pb-book,
   .pb-front-cover,
   .pb-leaf,
@@ -975,6 +1185,11 @@ textarea:focus-visible {
 .pb-overlay.active {
   background: rgba(23, 39, 38, 0.58);
   backdrop-filter: blur(9px);
+}
+.pb-overlay.returning {
+  background: rgba(23, 39, 38, 0);
+  backdrop-filter: blur(0px);
+  transition: background 0.55s cubic-bezier(0.22, 1, 0.36, 1), backdrop-filter 0.55s ease;
 }
 
 .pb-stage-status {
@@ -1047,6 +1262,18 @@ textarea:focus-visible {
 .pb-book.stage-zoom {
   opacity: 1;
   transform: translateX(158px) translateY(-10px) scale(1.16) rotateY(0deg) rotateX(0deg);
+}
+.pb-book.stage-close {
+  opacity: 1;
+  transform: translateX(0px) translateY(0px) scale(0.96) rotateY(-8deg) rotateX(5deg);
+  transition: transform 0.44s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.pb-book.stage-shelve {
+  opacity: 0;
+  transform: translateX(-70px) translateY(210px) scale(0.38) rotateY(82deg) rotateX(6deg);
+  transition:
+    transform 0.60s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.16s ease 0.46s;
 }
 
 .pb-floor-shadow {

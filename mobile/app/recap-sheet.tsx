@@ -298,7 +298,7 @@ export default function RecapSheetScreen() {
                 No thoughts yet for a recap
               </Text>
               <Text className="font-body text-body-sm text-ink-2 text-center">
-                Capture a thought or two up to Chapter {activeBook.currentChapter}, and I’ll synthesize a spoiler-free spoken recap strictly from your own notes.
+                Log a thought for Chapter {activeBook.currentChapter} to play an audio recap.
               </Text>
               <Pressable
                 onPress={() => {

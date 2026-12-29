@@ -1,4 +1,14 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import {
+  ArrowLeft,
+  AudioWaveform,
+  Check,
+  Headphones,
+  Lock,
+  Mic,
+  Sparkles,
+  Star,
+} from 'lucide-react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Book, BookMemoryNote } from '../lib/types';
 
 export interface BookOpenOverlayProps {
@@ -14,7 +24,7 @@ export interface BookOpenOverlayProps {
   onRequestLogin: () => void;
 }
 
-type AnimStage = 'init' | 'pull' | 'open' | 'zoom' | 'reader';
+type AnimStage = 'init' | 'pull' | 'open' | 'zoom' | 'reader' | 'closing' | 'shelving';
 
 export function BookOpenOverlay({
   book,
@@ -32,7 +42,9 @@ export function BookOpenOverlay({
   const [coverFlipped, setCoverFlipped] = useState(false);
   const [turnedLeaves, setTurnedLeaves] = useState<number[]>([]);
   const [statusText, setStatusText] = useState('');
-  const [replayKey, setReplayKey] = useState(0);
+  const returnTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const shelveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const closingRef = useRef(false);
 
   const [rereadMode, setRereadMode] = useState(false);
   const [selectedChapter, setSelectedChapter] = useState(1);
@@ -57,10 +69,55 @@ export function BookOpenOverlay({
 
   useEffect(() => {
     if (!book) return;
+    closingRef.current = false;
     setSelectedChapter(Math.max(1, book.currentChapter));
     setRereadMode(false);
     setNewThought('');
   }, [book]);
+
+  const handleCloseAnimated = useCallback(() => {
+    if (closingRef.current) return;
+    closingRef.current = true;
+    // Beat 1: Fade out reader panel, pull back from zoom, and visibly flip hardcover shut
+    setStage('closing');
+    setCoverFlipped(false);
+    setTurnedLeaves([]);
+    setStatusText('Closing book…');
+    if (shelveTimerRef.current) clearTimeout(shelveTimerRef.current);
+    if (returnTimerRef.current) clearTimeout(returnTimerRef.current);
+
+    // Beat 2: Rotate closed book spine-forward and glide straight down onto the oak shelf
+    shelveTimerRef.current = setTimeout(() => {
+      setStage('shelving');
+      setStatusText('Returning to shelf…');
+    }, 480);
+
+    // Beat 3: Unmount cleanly once landed on the shelf
+    returnTimerRef.current = setTimeout(() => {
+      setStatusText('');
+      closingRef.current = false;
+      onClose();
+    }, 1120);
+  }, [onClose]);
+
+  useEffect(() => {
+    return () => {
+      if (shelveTimerRef.current) clearTimeout(shelveTimerRef.current);
+      if (returnTimerRef.current) clearTimeout(returnTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!book) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && stage === 'reader') {
+        e.stopPropagation();
+        handleCloseAnimated();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [book, handleCloseAnimated, stage]);
 
   useEffect(() => {
     if (!book) return;
@@ -117,7 +174,7 @@ export function BookOpenOverlay({
       cancelAnimationFrame(raf1);
       timers.forEach(clearTimeout);
     };
-  }, [book, isDone, leafCount, replayKey]);
+  }, [book, isDone, leafCount]);
 
   if (!book) return null;
 
@@ -146,9 +203,9 @@ export function BookOpenOverlay({
       )}
 
       <div
-        className="pb-overlay active"
+        className={`pb-overlay ${stage === 'shelving' ? 'returning' : 'active'}`}
         onClick={(e) => {
-          if (e.target === e.currentTarget && stage === 'reader') onClose();
+          if (e.target === e.currentTarget && stage === 'reader') handleCloseAnimated();
         }}
       >
         <div className="pb-scene">
@@ -160,6 +217,10 @@ export function BookOpenOverlay({
                 ? 'stage-open'
                 : stage === 'zoom' || stage === 'reader'
                 ? 'stage-zoom'
+                : stage === 'closing'
+                ? 'stage-close'
+                : stage === 'shelving'
+                ? 'stage-shelve'
                 : ''
             }`}
           >
@@ -232,12 +293,16 @@ export function BookOpenOverlay({
                       >
                         <span
                           style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 4,
                             fontFamily: 'Fraunces_500Medium, Georgia, serif',
                             fontSize: 24,
                             color: '#172726',
                           }}
                         >
-                          ★ {book.rating.toFixed(1)}
+                          <Star size={18} color="#DEAD55" fill="#DEAD55" />
+                          {book.rating.toFixed(1)}
                         </span>
                         <span
                           style={{
@@ -288,7 +353,7 @@ export function BookOpenOverlay({
                         color: '#67635C',
                       }}
                     >
-                      Opening your margin thoughts…
+                      Opening…
                     </div>
                   </>
                 )}
@@ -304,13 +369,13 @@ export function BookOpenOverlay({
                   color: '#757069',
                 }}
               >
-                <span>{isDone ? 'REREAD AVAILABLE' : 'ANTI-SPOILER LOCK'}</span>
+                <span>{isDone ? 'FINAL' : `CH. ${book.currentChapter}`}</span>
                 <span>{isDone ? 'P. END' : `${notes.length} NOTES`}</span>
               </div>
             </div>
 
             {/* Dynamic Multi-Sheet Turning Leaves */}
-            <div className="pb-leaves-mount" key={`leaves-${book.id}-${replayKey}`}>
+            <div className="pb-leaves-mount" key={`leaves-${book.id}`}>
               {leafChapters.map((ch, idx) => {
                 const zPx = (11.5 - idx * 1.35).toFixed(2);
                 const endRot = (-174 + idx * 0.65).toFixed(2);
@@ -538,8 +603,13 @@ export function BookOpenOverlay({
         </div>
       </div>
 
-      {/* Stage 5: Thoughts Intro & Reread Workspace Modal */}
-      <div className={`pb-reader-panel ${stage === 'reader' ? 'open' : ''}`}>
+      {/* Stage 5: Thoughts Intro & Reread Workspace Modal (clicking either side returns book to shelf) */}
+      <div
+        className={`pb-reader-panel ${stage === 'reader' ? 'open' : ''}`}
+        onClick={(e) => {
+          if (e.target === e.currentTarget && stage === 'reader') handleCloseAnimated();
+        }}
+      >
         <div
           style={{
             width: '100%',
@@ -589,6 +659,9 @@ export function BookOpenOverlay({
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 6 }}>
                   <span
                     style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 4,
                       fontFamily: 'JetBrainsMono_600SemiBold, monospace',
                       fontSize: 10,
                       padding: '3px 9px',
@@ -597,11 +670,21 @@ export function BookOpenOverlay({
                       color: isDone ? '#1B5E37' : '#004340',
                     }}
                   >
-                    {isDone ? '✓ COMPLETED · FINAL PAGE' : `CHAPTER ${book.currentChapter}`}
+                    {isDone ? (
+                      <>
+                        <Check size={10} color="#1B5E37" strokeWidth={2.5} />
+                        COMPLETED
+                      </>
+                    ) : (
+                      `CHAPTER ${book.currentChapter}`
+                    )}
                   </span>
                   {isDone && book.rating ? (
                     <span
                       style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 4,
                         fontFamily: 'JetBrainsMono_600SemiBold, monospace',
                         fontSize: 10,
                         padding: '3px 9px',
@@ -610,21 +693,8 @@ export function BookOpenOverlay({
                         color: '#7C5300',
                       }}
                     >
-                      ★ {book.rating.toFixed(1)} / 5
-                    </span>
-                  ) : null}
-                  {!isDone ? (
-                    <span
-                      style={{
-                        fontFamily: 'JetBrainsMono_600SemiBold, monospace',
-                        fontSize: 10,
-                        padding: '3px 9px',
-                        borderRadius: 999,
-                        backgroundColor: '#F9ECE6',
-                        color: '#7A2F0D',
-                      }}
-                    >
-                      ANTI-SPOILER LOCKED
+                      <Star size={10} color="#7C5300" fill="#7C5300" />
+                      {book.rating.toFixed(1)} / 5
                     </span>
                   ) : null}
                 </div>
@@ -645,24 +715,11 @@ export function BookOpenOverlay({
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <button
                 type="button"
-                onClick={() => setReplayKey((k) => k + 1)}
+                onClick={handleCloseAnimated}
                 style={{
-                  border: '1px solid #DFD9D0',
-                  backgroundColor: '#FFFDF9',
-                  color: '#172726',
-                  borderRadius: 10,
-                  padding: '8px 13px',
-                  fontSize: 12.5,
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                }}
-              >
-                ↻ Replay
-              </button>
-              <button
-                type="button"
-                onClick={onClose}
-                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
                   border: 'none',
                   backgroundColor: '#005552',
                   color: '#FFFCF6',
@@ -673,49 +730,15 @@ export function BookOpenOverlay({
                   cursor: 'pointer',
                 }}
               >
-                ← Back to Shelf
+                <ArrowLeft size={14} color="#FFFCF6" strokeWidth={2.2} />
+                Shelf
               </button>
             </div>
           </div>
 
           {/* Body */}
           <div style={{ padding: '22px 24px', display: 'flex', flexDirection: 'column', gap: 16 }}>
-            {/* Thoughts Intro */}
-            <div
-              style={{
-                borderLeft: '3px solid #DEAD55',
-                backgroundColor: '#FAF4EB',
-                padding: '13px 16px',
-                borderRadius: '0 10px 10px 0',
-              }}
-            >
-              <div
-                style={{
-                  fontFamily: 'JetBrainsMono_600SemiBold, monospace',
-                  fontSize: 10,
-                  letterSpacing: 1,
-                  textTransform: 'uppercase',
-                  color: '#757069',
-                  marginBottom: 4,
-                }}
-              >
-                {isDone ? 'Final Page · Reading Archive' : `Chapter ${book.currentChapter} · Thoughts Intro`}
-              </div>
-              <div
-                style={{
-                  fontFamily: 'Fraunces_400Regular, Georgia, serif',
-                  fontSize: 18,
-                  lineHeight: 1.4,
-                  color: '#172726',
-                }}
-              >
-                {isDone
-                  ? `You finished ${book.title}. All ${notes.length} thoughts stay preserved—draft a grounded post or start a reread anytime.`
-                  : `Stopped cleanly at Chapter ${book.currentChapter}. Everything beyond this chapter stays locked.`}
-              </div>
-            </div>
-
-            {/* Action Bar */}
+            {/* Action Bar (Lucide icons only, concise labels, zero emojis) */}
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
               <button
                 type="button"
@@ -724,6 +747,9 @@ export function BookOpenOverlay({
                   onOpenTalk(book);
                 }}
                 style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
                   border: 'none',
                   backgroundColor: '#B84E1E',
                   color: '#FFFFFF',
@@ -734,7 +760,8 @@ export function BookOpenOverlay({
                   cursor: 'pointer',
                 }}
               >
-                🎙 Talk (Classic Mic)
+                <Mic size={14} color="#FFFFFF" strokeWidth={2.2} />
+                Talk
               </button>
 
               <button
@@ -744,6 +771,9 @@ export function BookOpenOverlay({
                   onOpenPost(book);
                 }}
                 style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
                   border: 'none',
                   backgroundColor: '#005552',
                   color: '#FFFCF6',
@@ -754,7 +784,8 @@ export function BookOpenOverlay({
                   cursor: 'pointer',
                 }}
               >
-                {isDone ? '✦ Post / Draft Review' : 'Stage Notes'}
+                <Sparkles size={14} color="#FFFCF6" strokeWidth={2.1} />
+                {isDone ? 'Draft' : 'Review'}
               </button>
 
               <button
@@ -764,6 +795,9 @@ export function BookOpenOverlay({
                   onOpenRecap(book);
                 }}
                 style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
                   border: '1px solid #DFD9D0',
                   backgroundColor: '#FFFDF9',
                   color: '#172726',
@@ -774,21 +808,20 @@ export function BookOpenOverlay({
                   cursor: 'pointer',
                 }}
               >
+                <Headphones size={14} color="#172726" strokeWidth={2.1} />
                 Recap
               </button>
 
               <button
                 type="button"
                 onClick={() => {
-                  if (isGuest) {
-                    onClose();
-                    onOpenLive(book);
-                  } else {
-                    onClose();
-                    onOpenLive(book);
-                  }
+                  onClose();
+                  onOpenLive(book);
                 }}
                 style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
                   border: '1px solid #DFD9D0',
                   backgroundColor: isGuest ? '#F2ECE1' : '#D7F0ED',
                   color: isGuest ? '#67635C' : '#004340',
@@ -799,7 +832,12 @@ export function BookOpenOverlay({
                   cursor: 'pointer',
                 }}
               >
-                {isGuest ? '🔒 Live Call (Sign in)' : 'Live Call'}
+                {isGuest ? (
+                  <Lock size={13} color="#67635C" strokeWidth={2.2} />
+                ) : (
+                  <AudioWaveform size={14} color="#004340" strokeWidth={2.2} />
+                )}
+                Live
               </button>
             </div>
 
@@ -821,7 +859,7 @@ export function BookOpenOverlay({
                 <div>
                   <div style={{ fontWeight: 600, fontSize: 13, color: '#172726' }}>Reread Mode</div>
                   <div style={{ fontSize: 12, color: '#67635C' }}>
-                    Keep old thoughts visible and add new 2nd-pass notes for any chapter.
+                    Add notes for a second read.
                   </div>
                 </div>
                 <button
@@ -838,7 +876,16 @@ export function BookOpenOverlay({
                     cursor: 'pointer',
                   }}
                 >
-                  {rereadMode ? 'Reread Active ✓' : 'Start Reread'}
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                    {rereadMode ? (
+                      <>
+                        <Check size={13} color="#FFFCF6" strokeWidth={2.4} />
+                        Active
+                      </>
+                    ) : (
+                      'Start'
+                    )}
+                  </span>
                 </button>
               </div>
             )}
@@ -942,11 +989,11 @@ export function BookOpenOverlay({
                   color: '#757069',
                 }}
               >
-                Margin Thoughts ({notes.length})
+                Thoughts ({notes.length})
               </div>
               {notes.length === 0 ? (
                 <div style={{ fontSize: 13.5, color: '#757069' }}>
-                  No thoughts logged up to Chapter {book.currentChapter} yet. Tap Talk (Classic Mic) or type one above.
+                  No thoughts logged up to Chapter {book.currentChapter} yet.
                 </div>
               ) : (
                 notes.map((n) => (
@@ -1028,7 +1075,7 @@ export function BookOpenOverlay({
                   color: '#67635C',
                 }}
               >
-                <span>Guest Sandbox · Sign in to add/remove books or use Live Voice.</span>
+                <span>Guest mode · Sign in to save books.</span>
                 <button
                   type="button"
                   onClick={() => {
@@ -1045,7 +1092,7 @@ export function BookOpenOverlay({
                     fontSize: 12.5,
                   }}
                 >
-                  Sign In / Create Account →
+                  Sign In
                 </button>
               </div>
             )}
