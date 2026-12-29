@@ -1,4 +1,4 @@
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
   AudioWaveform,
   Check,
@@ -27,6 +27,8 @@ import {
 import { BookCover } from '../components/BookCover';
 import { BookOpenOverlay } from '../components/BookOpenOverlay.web';
 import { ConfirmDeleteModal } from '../components/ConfirmDeleteModal';
+import { GuestWalkthrough } from '../components/GuestWalkthrough';
+import { LibraryLoadingScreen } from '../components/LibraryLoadingScreen';
 import { useLogoAnimation } from '../components/LogoAnimationModal';
 import { PostCompletionRecModal } from '../components/PostCompletionRecModal';
 import { RecommendedBookDetailModal } from '../components/RecommendedBookDetailModal';
@@ -79,8 +81,11 @@ function formatLastRead(iso?: string | null): string {
  */
 export default function ShelfWebScreen() {
   const router = useRouter();
+  const { view } = useLocalSearchParams<{ view?: string }>();
   const { triggerLogoSplash } = useLogoAnimation();
   const {
+    authReady,
+    isLoading,
     isGuest,
     signOut,
     books,
@@ -98,9 +103,17 @@ export default function ShelfWebScreen() {
     preferredGenres,
   } = useTheiaStore();
 
-  const [roomView, setRoomView] = useState<RoomView>('shelf');
+  const [roomView, setRoomView] = useState<RoomView>(() =>
+    view === 'wall' || view === 'memory' ? view : 'shelf'
+  );
   const [selectedId, setSelectedId] = useState<string | null>(activeBook?.id ?? null);
   const [openingBookId, setOpeningBookId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (view === 'shelf' || view === 'wall' || view === 'memory') {
+      setRoomView(view);
+    }
+  }, [view]);
 
   const [finishingId, setFinishingId] = useState<string | null>(null);
   const [bookPendingDelete, setBookPendingDelete] = useState<Book | null>(null);
@@ -310,24 +323,35 @@ export default function ShelfWebScreen() {
 
   const showGalleryBackdrop = roomView === 'wall' || roomView === 'memory';
 
+  if (!authReady || (isLoading && books.length === 0 && !isGuest)) {
+    return <LibraryLoadingScreen label="Arranging your books on the shelf…" />;
+  }
+
   return (
     <View className="study-root">
       <View className="study-photo-frame">
-        {/* REAL PHOTOREALISTIC STUDY ROOM PHOTO (Kinfolk/Architectural Digest light-mode interior) */}
-        <Image
-          source={require('../assets/study-room-bg.jpg')}
-          resizeMode="cover"
+        {/* REAL PHOTOREALISTIC STUDY ROOM PHOTO (hidden cleanly on mobile web) */}
+        <View
+          className="study-room-bg-wrap"
+          pointerEvents="none"
           style={{
             position: 'absolute',
             top: 0,
             left: 0,
             right: 0,
             bottom: 0,
-            width: '100%',
-            height: '100%',
           }}
-          accessibilityLabel="Sunlit minimalist reading study room"
-        />
+        >
+          <Image
+            source={require('../assets/study-room-bg.jpg')}
+            resizeMode="cover"
+            style={{
+              width: '100%',
+              height: '100%',
+            }}
+            accessibilityLabel="Sunlit minimalist reading study room"
+          />
+        </View>
 
         {/* Soft warm cream overlay ONLY in Wall / Memory views so Shelf vs Wall are unmistakably distinct */}
         <View
@@ -467,7 +491,7 @@ export default function ShelfWebScreen() {
           )}
         </View>
 
-        {/* Minimal Transparent Top Masthead — ONLY Shelf · Ranks · Profile (NO Desk!) */}
+        {/* Minimal Transparent Top Masthead — Unified 5-Section Nav on Top Right + Add Book */}
         <View className="study-masthead">
           <Pressable
             onPress={() => triggerLogoSplash(true)}
@@ -491,66 +515,74 @@ export default function ShelfWebScreen() {
             </Text>
           </Pressable>
 
-          {/* Center Segmented Control: Shelf | Wall | Memory */}
-          <View
-            className="flex-row items-center border border-line rounded-sm overflow-hidden"
-            style={{ backgroundColor: 'rgba(255, 253, 249, 0.82)' }}
-          >
-            {(
-              [
-                { key: 'shelf', label: 'Shelf' },
-                { key: 'wall', label: 'Wall' },
-                { key: 'memory', label: 'Memory' },
-              ] as const
-            ).map((seg) => {
-              const active = roomView === seg.key;
-              return (
+          <View className="study-masthead-right">
+            <View
+              nativeID="tour-view-switcher"
+              className="tour-view-switcher study-nav-group flex-row items-center border border-line rounded-md overflow-hidden"
+              style={{ backgroundColor: 'rgba(255, 253, 249, 0.86)' }}
+            >
+              {(
+                [
+                  {
+                    key: 'shelf',
+                    label: 'Shelf',
+                    active: roomView === 'shelf',
+                    onPress: () => setRoomView('shelf'),
+                  },
+                  {
+                    key: 'wall',
+                    label: 'Wall',
+                    active: roomView === 'wall',
+                    onPress: () => setRoomView('wall'),
+                  },
+                  {
+                    key: 'memory',
+                    label: 'Memory',
+                    active: roomView === 'memory',
+                    onPress: () => setRoomView('memory'),
+                  },
+                  {
+                    key: 'ranks',
+                    label: 'Ranks',
+                    active: false,
+                    onPress: () => router.push('/tracker'),
+                  },
+                  {
+                    key: 'profile',
+                    label: 'Profile',
+                    active: false,
+                    onPress: () => router.push('/profile'),
+                  },
+                ] as const
+              ).map((item) => (
                 <Pressable
-                  key={seg.key}
-                  onPress={() => setRoomView(seg.key)}
+                  key={item.key}
+                  onPress={item.onPress}
                   accessibilityRole="tab"
-                  accessibilityState={{ selected: active }}
-                  className="study-focusable px-3.5 py-1.5"
-                  style={{ backgroundColor: active ? '#172726' : 'transparent' }}
-                >
-                  <Text
-                    className="font-mono text-[10px] uppercase tracking-[0.9px]"
-                    style={{ color: active ? '#FAF4EB' : '#67635C' }}
-                  >
-                    {seg.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-
-          {/* Right Minimal Underline Navigation — Shelf, Ranks, Profile + Add Book */}
-          <View className="flex-row items-center gap-6">
-            {(
-              [
-                { label: 'Shelf', active: true, onPress: () => setRoomView('shelf') },
-                { label: 'Ranks', onPress: () => router.push('/tracker') },
-                { label: 'Profile', onPress: () => router.push('/profile') },
-              ] as { label: string; active?: boolean; onPress: () => void }[]
-            ).map((nav) => (
-              <Pressable key={nav.label} onPress={nav.onPress} className="study-nav-link">
-                <Text
+                  accessibilityState={{ selected: item.active }}
+                  className="study-focusable study-nav-pill px-3 py-1.5"
                   style={{
-                    fontFamily: nav.active ? 'DMSans_700Bold' : 'DMSans_500Medium',
-                    fontSize: 13.5,
-                    color: nav.active ? '#172726' : '#2F3E3C',
-                    textDecorationLine: nav.active ? 'underline' : 'none',
+                    backgroundColor: item.active ? '#172726' : 'transparent',
                   }}
                 >
-                  {nav.label}
-                </Text>
-              </Pressable>
-            ))}
+                  <Text
+                    style={{
+                      fontFamily: item.active ? 'DMSans_700Bold' : 'DMSans_500Medium',
+                      fontSize: 12,
+                      color: item.active ? '#FAF4EB' : '#2F3E3C',
+                    }}
+                  >
+                    {item.label}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
 
             <Pressable
+              nativeID="tour-add-book"
               onPress={handleOpenAddBook}
               accessibilityLabel="Add book"
-              className="study-focusable flex-row items-center gap-1.5 rounded-md px-3 py-1.5"
+              className="tour-add-book study-focusable flex-row items-center gap-1.5 rounded-md px-3 py-1.5"
               style={{ backgroundColor: '#005552' }}
             >
               <Plus size={13} color="#FAF4EB" strokeWidth={2.3} />
@@ -638,7 +670,10 @@ export default function ShelfWebScreen() {
                   )}
 
                   {/* Minimal Lucide-Icon Actions (zero emojis, crisp 1-word labels) */}
-                  <View className="flex-row flex-wrap items-center gap-2 pt-2">
+                  <View
+                    nativeID="tour-book-actions"
+                    className="tour-book-actions flex-row flex-wrap items-center gap-2 pt-2"
+                  >
                     <Pressable
                       onPress={() => {
                         setActiveBookId(activeShelfBook.id);
@@ -745,7 +780,7 @@ export default function ShelfWebScreen() {
                 </View>
 
                 {/* Center Museum-Lit Projected Hardcover (2nd tap opens 5-stage page-turning overlay) */}
-                <View className="study-cover-col">
+                <View nativeID="tour-projected-cover" className="study-cover-col">
                   <Pressable
                     onPress={() => openBookPages(activeShelfBook)}
                     accessibilityLabel={`Open ${activeShelfBook.title}`}
@@ -831,7 +866,7 @@ export default function ShelfWebScreen() {
                 </View>
 
                 {/* Right Bigger, Richly Decorated Frosted Audio Recap Player */}
-                <View className="study-recap-col">
+                <View nativeID="tour-audio-recap" className="study-recap-col">
                   <Pressable
                     onPress={() => {
                       setActiveBookId(activeShelfBook.id);
@@ -919,7 +954,7 @@ export default function ShelfWebScreen() {
             )}
 
             {/* Standing Active Hardcover Spines Aligned 100% FLUSH on the Real Oak Shelf Photo */}
-            <View className="study-shelf-books">
+            <View nativeID="tour-shelf-spines" className="study-shelf-books">
               <View className="study-spines-row">
                 {readingBooks.map((book, idx) => {
                   const isActive = activeShelfBook?.id === book.id;
@@ -1262,6 +1297,11 @@ export default function ShelfWebScreen() {
           </View>
         </View>
       </Modal>
+      <GuestWalkthrough
+        isGuest={isGuest}
+        ready={authReady && roomView === 'shelf' && Boolean(activeShelfBook)}
+        onPrepareShelf={() => setRoomView('shelf')}
+      />
     </View>
   );
 }

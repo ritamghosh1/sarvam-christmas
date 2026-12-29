@@ -24,6 +24,7 @@ import { MonoBadge } from '../components/Badges';
 import { BookCover } from '../components/BookCover';
 import { BookOpenOverlay } from '../components/BookOpenOverlay';
 import { ConfirmDeleteModal } from '../components/ConfirmDeleteModal';
+import { LibraryLoadingScreen } from '../components/LibraryLoadingScreen';
 import { LibrarySearchLoader } from '../components/LibrarySearchLoader';
 import { EditorialPress, StaggeredEntrance } from '../components/Motion';
 import { PostCompletionRecModal } from '../components/PostCompletionRecModal';
@@ -51,6 +52,8 @@ export default function ShelfScreen() {
   const { width } = useResponsive();
   const colWidth = Math.max(92, Math.floor((Math.min(width, 600) - 32 - 24) / 3));
   const {
+    authReady,
+    isLoading,
     isGuest,
     signOut,
     books,
@@ -213,6 +216,10 @@ export default function ShelfScreen() {
       setCreatingBook(false);
     }
   };
+
+  if (!authReady || (isLoading && books.length === 0 && !isGuest)) {
+    return <LibraryLoadingScreen label="Arranging your books on the shelf…" />;
+  }
 
   return (
     <AppShell activeTab="shelf">

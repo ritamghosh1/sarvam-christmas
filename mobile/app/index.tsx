@@ -38,6 +38,7 @@ import { AppShell } from '../components/AppShell';
 import { MonoBadge } from '../components/Badges';
 import { BookCover } from '../components/BookCover';
 import { ConfirmDeleteModal } from '../components/ConfirmDeleteModal';
+import { LibraryLoadingScreen } from '../components/LibraryLoadingScreen';
 import { useLogoAnimation } from '../components/LogoAnimationModal';
 import { MicToSpecsOverlay } from '../components/MicToSpecsMorph';
 import {
@@ -244,11 +245,7 @@ export default function AgentHomeScreen() {
   const remainingNotesCount = Math.max(0, bookNotes.length - visibleNotes.length);
 
   if (!authReady || isAuthenticated) {
-    return (
-      <SafeAreaView className="flex-1 bg-background items-center justify-center">
-        <ActivityIndicator color="#005552" size="large" />
-      </SafeAreaView>
-    );
+    return <LibraryLoadingScreen label="Opening your study…" />;
   }
 
   // ---------------------------------------------------------------------------

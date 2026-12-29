@@ -783,7 +783,40 @@ textarea:focus-visible {
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
+  gap: 16px;
   background-color: transparent;
+}
+
+.study-shell-masthead {
+  position: relative;
+  z-index: 60;
+  padding: 18px 34px;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  background-color: #FAF4EB;
+  border-bottom: 1px solid #DFD9D0;
+  flex-shrink: 0;
+}
+
+.study-masthead-right {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: nowrap;
+}
+
+.study-nav-group {
+  flex-shrink: 0;
+}
+
+.study-nav-pill {
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 180ms ease, color 180ms ease;
 }
 
 .study-nav-link {
@@ -1075,80 +1108,203 @@ textarea:focus-visible {
 }
 
 /* ---------- Responsive Breakpoints ---------- */
-@media (max-width: 1099px) {
-  .study-gallery-stage {
-    left: 5%;
-    right: 5%;
-    top: 10%;
-    bottom: 40%;
+@media (max-width: 1280px) {
+  .study-masthead,
+  .study-shell-masthead {
+    padding: 14px 22px;
   }
-  .study-recap-col {
-    display: none !important;
+  .study-gallery-stage {
+    left: 6%;
+    right: 6%;
+    gap: 18px;
+  }
+  .study-placard-col {
+    max-width: 285px;
   }
   .study-projected-book {
     width: 196px;
-    height: 272px;
+    height: 270px;
+  }
+  .study-recap-card {
+    width: 268px;
+    padding: 14px 16px;
   }
   .study-shelf-books {
-    left: 16%;
-    right: 26%;
+    left: 22%;
+    right: 32%;
     bottom: 35.1%;
   }
   .study-nextreads-strip {
-    left: 28%;
+    left: 30%;
     right: 3%;
   }
 }
 
-@media (max-width: 720px) {
+@media (max-width: 1024px) {
+  .study-room-bg-wrap {
+    display: none !important;
+  }
   .study-root {
-    height: auto;
-    min-height: 100vh;
-    overflow-y: auto;
-    overflow-x: hidden;
+    height: 100dvh;
+    max-height: 100dvh;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    -webkit-overflow-scrolling: touch;
     background-color: #FAF4EB;
   }
   .study-photo-frame {
     height: auto;
-    min-height: 100vh;
+    min-height: 100%;
     overflow: visible;
+    display: flex;
+    flex-direction: column;
   }
-  .study-masthead {
+  .study-masthead,
+  .study-shell-masthead {
+    order: 0;
     position: relative;
     border-bottom: 1px solid #DFD9D0;
-    padding: 14px 16px;
+    padding: 14px 20px;
+    display: flex;
+    flex-direction: row;
     flex-wrap: wrap;
-    gap: 10px;
+    align-items: center;
+    justify-content: space-between;
+    row-gap: 10px;
+    column-gap: 12px;
     background-color: #FAF4EB;
   }
+  .study-wall-backdrop.is-active {
+    order: 1;
+    position: relative;
+    inset: auto;
+    min-height: calc(100dvh - 96px);
+  }
   .study-gallery-stage {
+    order: 2;
     position: relative;
     top: auto;
     bottom: auto;
     left: auto;
     right: auto;
-    flex-direction: column-reverse;
-    padding: 20px 16px 12px 16px;
+    flex-direction: column;
+    align-items: stretch;
+    padding: 24px 24px 12px 24px;
     gap: 20px;
+    pointer-events: auto;
   }
   .study-placard-col {
-    max-width: 100%;
+    flex: none !important;
+    width: 100%;
+    max-width: 680px;
+    margin: 0 auto;
+  }
+  .study-cover-col {
+    flex: none !important;
+    width: 100%;
+    justify-content: center;
+    padding: 6px 0;
+  }
+  .study-projected-book {
+    width: 210px;
+    height: 290px;
+  }
+  .study-recap-col {
+    display: flex !important;
+    width: 100%;
+    max-width: 680px;
+    margin: 0 auto;
+  }
+  .study-recap-card {
+    width: 100%;
+    max-width: 680px;
   }
   .study-shelf-books {
+    order: 3;
     position: relative;
     left: 0;
     right: 0;
     bottom: auto;
-    padding: 16px 16px 0 16px;
+    max-width: 680px;
+    margin: 0 auto;
+    padding: 16px 24px 8px 24px;
+  }
+  .study-spines-row {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    justify-content: flex-start;
+    padding: 12px 10px 0 10px;
+    border-bottom: 10px solid #D8CEBC;
+    box-shadow: 0 8px 16px -8px rgba(23, 39, 38, 0.16);
   }
   .study-nextreads-strip {
+    order: 4;
     position: relative;
     left: auto;
     right: auto;
     bottom: auto;
-    padding: 18px 16px 36px 16px;
+    max-width: 680px;
+    margin: 0 auto;
+    padding: 18px 24px 40px 24px;
     flex-direction: column;
     align-items: stretch;
+  }
+}
+
+@media (max-width: 860px) {
+  .study-masthead-right {
+    display: contents;
+  }
+  .tour-add-book {
+    order: 2;
+  }
+  .study-nav-group {
+    order: 3;
+    width: 100%;
+    justify-content: space-between;
+  }
+  .study-nav-pill {
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+    padding-left: 8px !important;
+    padding-right: 8px !important;
+  }
+}
+
+@media (max-width: 720px) {
+  .study-masthead,
+  .study-shell-masthead {
+    padding: 12px 14px;
+    row-gap: 10px;
+    column-gap: 8px;
+  }
+  .study-nav-pill {
+    padding-left: 6px !important;
+    padding-right: 6px !important;
+  }
+  .study-wall-backdrop.is-active {
+    min-height: calc(100vh - 96px);
+  }
+  .study-gallery-stage {
+    padding: 18px 16px 8px 16px;
+    gap: 18px;
+  }
+  .study-projected-book {
+    width: 186px;
+    height: 258px;
+  }
+  .study-shelf-books {
+    padding: 14px 16px 6px 16px;
+  }
+  .study-nextreads-strip {
+    padding: 16px 16px 36px 16px;
+  }
+  .pb-reader-panel {
+    padding: 14px 10px;
+  }
+  .driver-popover.theia-driver-popover {
+    max-width: calc(100vw - 28px);
   }
 }
 
@@ -1178,6 +1334,7 @@ textarea:focus-visible {
   display: flex;
   align-items: center;
   justify-content: center;
+  overflow: hidden;
   background: rgba(23, 39, 38, 0);
   backdrop-filter: blur(0px);
   transition: background 0.42s ease, backdrop-filter 0.42s ease;
@@ -1231,13 +1388,31 @@ textarea:focus-visible {
 .pb-scene {
   position: relative;
   width: 720px;
-  max-width: 94vw;
   height: 480px;
   perspective: 2100px;
   perspective-origin: 50% 46%;
   display: flex;
   align-items: center;
   justify-content: center;
+  transform-origin: center center;
+}
+
+@media (max-width: 900px) {
+  .pb-scene {
+    transform: scale(0.74);
+  }
+}
+
+@media (max-width: 720px) {
+  .pb-scene {
+    transform: scale(0.56);
+  }
+}
+
+@media (max-width: 480px) {
+  .pb-scene {
+    transform: scale(0.46);
+  }
 }
 
 .pb-book {
@@ -1574,4 +1749,122 @@ textarea:focus-visible {
   background: linear-gradient(180deg, #E2D8C6 0%, #CBBFA9 100%);
   border-top: 1px solid #BDB099;
   box-shadow: 0 6px 12px rgba(23, 39, 38, 0.10);
+}
+
+/* ---------------------------------------------------------------------------
+   Driver.js Guest Walkthrough — Hearth Editorial Light Theme
+   Strict click-lock: forbid clicking anything outside the tour popover.
+   --------------------------------------------------------------------------- */
+body.driver-active .driver-active-element,
+body.driver-active .driver-active-element * {
+  pointer-events: none !important;
+}
+
+body.driver-active .driver-popover,
+body.driver-active .driver-popover * {
+  pointer-events: auto !important;
+}
+
+.driver-popover.theia-driver-popover {
+  background-color: #FFFDF9;
+  color: #172726;
+  border: 1px solid #DFD9D0;
+  border-radius: 14px;
+  padding: 18px 20px;
+  max-width: 340px;
+  box-shadow: 0 22px 48px rgba(23, 39, 38, 0.24);
+  font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+.driver-popover.theia-driver-popover .driver-popover-title {
+  font-family: 'Fraunces', Georgia, serif;
+  font-weight: 500;
+  font-size: 19px;
+  line-height: 1.25;
+  color: #172726;
+  margin-bottom: 6px;
+}
+
+.driver-popover.theia-driver-popover .driver-popover-description {
+  font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: #4A4741;
+}
+
+.driver-popover.theia-driver-popover .driver-popover-footer {
+  margin-top: 16px;
+  gap: 8px;
+}
+
+.driver-popover.theia-driver-popover .driver-popover-progress-text {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 10.5px;
+  color: #757069;
+  letter-spacing: 0.4px;
+}
+
+.driver-popover.theia-driver-popover .driver-popover-navigation-btns {
+  gap: 8px;
+}
+
+.driver-popover.theia-driver-popover .driver-popover-next-btn,
+.driver-popover.theia-driver-popover .driver-popover-prev-btn {
+  text-shadow: none;
+  font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 8px;
+  padding: 7px 13px;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.driver-popover.theia-driver-popover .driver-popover-next-btn {
+  background-color: #005552;
+  color: #FAF4EB;
+  border: 1px solid #005552;
+}
+
+.driver-popover.theia-driver-popover .driver-popover-next-btn:hover,
+.driver-popover.theia-driver-popover .driver-popover-next-btn:focus {
+  background-color: #004340;
+  border-color: #004340;
+  color: #FAF4EB;
+}
+
+.driver-popover.theia-driver-popover .driver-popover-prev-btn {
+  background-color: #FAF4EB;
+  color: #172726;
+  border: 1px solid #DFD9D0;
+}
+
+.driver-popover.theia-driver-popover .driver-popover-prev-btn:hover,
+.driver-popover.theia-driver-popover .driver-popover-prev-btn:focus {
+  background-color: #F2ECE1;
+  border-color: #CBBFA9;
+  color: #172726;
+}
+
+.driver-popover.theia-driver-popover .driver-popover-close-btn {
+  color: #67635C;
+  top: 12px;
+  right: 12px;
+}
+
+.driver-popover.theia-driver-popover .driver-popover-close-btn:hover,
+.driver-popover.theia-driver-popover .driver-popover-close-btn:focus {
+  color: #172726;
+}
+
+.driver-popover.theia-driver-popover .driver-popover-arrow-side-left.driver-popover-arrow {
+  border-left-color: #FFFDF9;
+}
+.driver-popover.theia-driver-popover .driver-popover-arrow-side-right.driver-popover-arrow {
+  border-right-color: #FFFDF9;
+}
+.driver-popover.theia-driver-popover .driver-popover-arrow-side-top.driver-popover-arrow {
+  border-top-color: #FFFDF9;
+}
+.driver-popover.theia-driver-popover .driver-popover-arrow-side-bottom.driver-popover-arrow {
+  border-bottom-color: #FFFDF9;
 }

@@ -578,6 +578,13 @@ export function TheiaStoreProvider({ children }: { children: React.ReactNode }) 
   );
 
   const signOut = useCallback(async () => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      try {
+        window.sessionStorage.removeItem('theia_guest_tour_done_v1');
+      } catch {
+        // Ignore storage restrictions
+      }
+    }
     await Promise.all([
       clearSessionToken(),
       removeLocalValue(GENRES_STORAGE_KEY),
@@ -604,6 +611,13 @@ export function TheiaStoreProvider({ children }: { children: React.ReactNode }) 
   }, []);
 
   const enterGuestMode = useCallback(() => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      try {
+        window.sessionStorage.removeItem('theia_guest_tour_done_v1');
+      } catch {
+        // Ignore storage restrictions
+      }
+    }
     const seed = createGuestSeedData();
     setToken(null);
     setIsGuest(true);
